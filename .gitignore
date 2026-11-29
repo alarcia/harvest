@@ -28,3 +28,11 @@ staticfiles/
 # order numbers) — kept local only, never committed. See tests/fixtures/README.md.
 tests/fixtures/*.eml
 AGENTS.md
+
+# Impeccable skill
+.impeccable/
+.claude/skills/impeccable/
+.claude/agents/impeccable-*.md
+.github/skills/impeccable/
+.github/agents/impeccable-*.agent.md
+.github/hooks/impeccable.json

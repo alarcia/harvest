@@ -216,7 +216,9 @@ _KIND_PATTERNS = [
     (EmailKind.CARRIER_OUT_FOR_DELIVERY, r"tu paquete ya est[aá] en camino"),
     (EmailKind.PICKED_UP, r"paquete ha sido recogido"),
     (EmailKind.DELIVERED, r"paquete se ha entregado|paquete ha sido entregado"),
-    (EmailKind.REVIEW_PUBLISHED, r"tu reseña está en directo|gracias por su reseña"),
+    (EmailKind.REVIEW_PUBLISHED,
+     r"tu reseña está en directo|gracias por su reseña"
+     r"|tu opinión ya está publicada|gracias por tu opinión"),
     (EmailKind.OUT_FOR_DELIVERY,
      r"paquete está en reparto"
      r"|tu paquete llegar[aá] hoy"
@@ -395,7 +397,7 @@ _NOISE_LINE = re.compile(r"^\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}$|^[\w\sñáéíó�
 # image (audited fixture 010: "star_lightmode_4.png" / the dark-mode twin).
 _STAR_RATING = re.compile(r"star_(?:light|dark)mode_(\d)\.png")
 _REVIEW_LABEL = "Tu opinión"
-_VIEW_FULL_REVIEW = "Vea su reseña completa"
+_VIEW_FULL_REVIEW = {"Vea su reseña completa", "Ver tu opinión completa"}
 
 
 def _text_lines(html):
@@ -641,10 +643,9 @@ def _review_headline_and_excerpt(lines):
     except ValueError:
         return None, None
     block = lines[idx + 1:]
-    try:
-        block = block[:block.index(_VIEW_FULL_REVIEW)]
-    except ValueError:
-        pass
+    end = next((i for i, line in enumerate(block) if line in _VIEW_FULL_REVIEW), None)
+    if end is not None:
+        block = block[:end]
     if not block:
         return None, None
     headline = block[0]

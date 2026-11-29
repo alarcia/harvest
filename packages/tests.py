@@ -136,6 +136,31 @@ def _amazon_email(headline, destination, *, subject=None,
     return msg.as_bytes()
 
 
+def _tu_opinion_email(message_id):
+    """Build a synthetic 'Tu opinión ya está publicada' review notification."""
+    msg = EmailMessage()
+    msg["Subject"] = "Fwd: Gracias por tu opinión sobre Producto de prueba... en Amazon"
+    msg["Message-ID"] = message_id
+    msg.set_content(
+        "<p>Tu opinión ya está publicada</p>"
+        '<a href="https://www.amazon.es/gp/r.html?M=urn:rtn:msg:20261128230940'
+        '&U=https%3A%2F%2Fwww.amazon.es%2Fdp%2FB0NEWPROD1%2Fref%3Dcm_rv_eml_rv0_dp">'
+        '<img alt="Producto de prueba" src="https://example.com/p.jpg"></a>'
+        '<img src="https://example.com/star_lightmode_5.png">'
+        "<p>Tu opinión</p>"
+        "<p>Muy buen producto</p>"
+        "<p>Cumple perfectamente y tiene buen acabado...</p>"
+        '<a href="https://www.amazon.es/gp/f.html?M=urn:rtn:msg:20261128230940'
+        '&U=https%3A%2F%2Fwww.amazon.es%2Freview%2FRNEWREVIEW123%2Fref%3Dcm_rv_eml_rv0_rv">'
+        "Ver tu opinión completa</a>"
+        '<a href="https://www.amazon.es/review/review-your-purchases?asins=B0OTHER999">'
+        '<img alt="Otro producto" src="https://example.com/other.jpg"></a>'
+        "<p>Amazon.es es un nombre comercial muy largo que no debe entrar en el extracto.</p>",
+        subtype="html",
+    )
+    return msg.as_bytes()
+
+
 # How Amazon renders a saved address: a label the user chose, then the town
 # and the province ("Rosa - Can Salgot (lliça D'amunt), Barcelona"). The
 # shop's is the same shape with its street in it — the only tell that the
@@ -241,6 +266,28 @@ class ParseEmailTests(SimpleTestCase):
         self.assertEqual(parsed.kind, EmailKind.REVIEW_PUBLISHED)
         self.assertEqual(parsed.asin, "B0GXK1FPTY")
         self.assertEqual(parsed.review_id, "R1IUNF3PY66WHI")
+
+    def test_review_published_new_template_fixture(self):
+        parsed = parse_email(
+            fixture("1070-fwd-gracias-por-tu-opinion-sobre-4-pares-calcetines-navid-en.eml")
+        )
+        self.assertEqual(parsed.kind, EmailKind.REVIEW_PUBLISHED)
+        self.assertEqual(parsed.asin, "B0HGLK7P93")
+        self.assertEqual(parsed.review_id, "RRS4Z72R0KCN1")
+        self.assertEqual(parsed.review_headline, "Bonitos y buen detalle para regalar")
+        self.assertEqual(parsed.review_rating, 4)
+        self.assertTrue(parsed.review_excerpt.endswith("y siempre..."))
+
+    def test_review_published_tu_opinion_template(self):
+        parsed = parse_email(_tu_opinion_email("<review-tu-opinion@example.com>"))
+        self.assertEqual(parsed.kind, EmailKind.REVIEW_PUBLISHED)
+        self.assertEqual(len(parsed.items), 1)
+        self.assertEqual(parsed.asin, "B0NEWPROD1")
+        self.assertEqual(parsed.item_title, "Producto de prueba")
+        self.assertEqual(parsed.review_id, "RNEWREVIEW123")
+        self.assertEqual(parsed.review_headline, "Muy buen producto")
+        self.assertEqual(parsed.review_rating, 5)
+        self.assertEqual(parsed.review_excerpt, "Cumple perfectamente y tiene buen acabado...")
 
     def test_no_longer_available(self):
         parsed = parse_email(
@@ -1817,6 +1864,25 @@ class IngestTests(TestCase):
         self.assertEqual(review.status, Review.Status.PUBLISHED)
         self.assertEqual(review.package_id, pkg.pk)
         self.assertEqual(review.review_id, "R1IUNF3PY66WHI")
+
+    def test_review_published_new_template_closes_pending_review(self):
+        review = Review.objects.create(
+            product_title="Producto de prueba", asin="B0NEWPROD1",
+            status=Review.Status.PENDING,
+        )
+        record, _ = process_message(
+            _tu_opinion_email("<review-tu-opinion-ingest@example.com>")
+        )
+        self.assertTrue(record.processed, record.parse_error)
+        self.assertEqual(Package.objects.count(), 0)
+        review.refresh_from_db()
+        self.assertEqual(review.status, Review.Status.PUBLISHED)
+        self.assertEqual(review.review_id, "RNEWREVIEW123")
+        self.assertEqual(review.title, "Muy buen producto")
+        self.assertEqual(review.rating, 5)
+        self.assertEqual(review.text, "Cumple perfectamente y tiene buen acabado...")
+        self.assertFalse(review.text_is_complete)
+        self.assertEqual(review.published_on, date(2026, 11, 29))
 
     def test_review_published_prefers_approved_over_pending(self):
         pending = Review.objects.create(
