@@ -1,7 +1,10 @@
+# Fixed project name: the deploy dir changed (runner → ~/harvest-deploy), and the
+# containers use fixed container_name, so keep the old project to replace them.
+name: harvest
+
 services:
   web:
-    build: .
-    image: harvest
+    image: ghcr.io/alarcia/harvest:latest
     container_name: harvest-web
     restart: unless-stopped
     user: "${DEPLOY_UID}:${DEPLOY_GID}"
@@ -44,7 +47,7 @@ services:
   # user pulls the audit trail from — `docker logs -f harvest` — so it takes the
   # bare `harvest` name. The initial sleep lets web run migrations.
   ingest:
-    image: harvest
+    image: ghcr.io/alarcia/harvest:latest
     container_name: harvest
     restart: unless-stopped
     user: "${DEPLOY_UID}:${DEPLOY_GID}"
