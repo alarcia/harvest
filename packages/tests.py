@@ -2789,6 +2789,33 @@ class ManualIngestTests(TestCase):
         scan.assert_not_called()
         self.assertContains(response, "Buzón sin configurar")
 
+    def test_opening_the_app_sweeps_once_on_load(self):
+        html = self.client.get(reverse("home")).content.decode()
+        self.assertIn(f'hx-post="{reverse("ingest_now")}?auto=1" hx-trigger="load"', html)
+
+    def test_the_sweep_on_opening_stays_quiet_when_nothing_changed(self):
+        stats = {"messages": 0, "new": 0, "fixed": 0, "failed": 0, "trashed": 0,
+                 "dismissed": 0, "restored": 0}
+        with patch("packages.views.scan_now", return_value=stats):
+            response = self.client.post(reverse("ingest_now") + "?auto=1")
+        self.assertEqual(response.content, b"")
+        self.assertFalse(response.has_header("HX-Trigger"))
+
+    def test_the_sweep_on_opening_still_reports_news(self):
+        stats = {"messages": 1, "new": 1, "fixed": 0, "failed": 0, "trashed": 1,
+                 "dismissed": 0, "restored": 0}
+        with patch("packages.views.scan_now", return_value=stats):
+            response = self.client.post(reverse("ingest_now") + "?auto=1")
+        self.assertContains(response, "1 correo nuevo")
+        self.assertEqual(response["HX-Trigger"], "package-updated")
+
+    @override_settings(GMAIL_IMAP_USER="", GMAIL_IMAP_APP_PASSWORD="")
+    def test_the_sweep_on_opening_is_silent_without_credentials(self):
+        with patch("packages.views.scan_now") as scan:
+            response = self.client.post(reverse("ingest_now") + "?auto=1")
+        scan.assert_not_called()
+        self.assertEqual(response.content, b"")
+
     def test_scan_now_is_the_worker_sweep_with_a_tighter_timeout(self):
         # Same scan_inbox, so the same ingestion — only the socket timeout
         # differs, so a stuck mailbox can't outlive gunicorn's own 30 s.

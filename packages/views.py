@@ -2,7 +2,7 @@ import logging
 from datetime import timedelta
 
 from django.conf import settings
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -426,7 +426,11 @@ def ingest_now(request):
     would then have to poll. A mailbox that's down is reported on the pill and
     logged, never raised: the calendar stays exactly as it was.
     """
+    # The sweep fired on opening the app: only speak up when there's news.
+    auto = request.GET.get("auto") == "1"
     if not (settings.GMAIL_IMAP_USER and settings.GMAIL_IMAP_APP_PASSWORD):
+        if auto:
+            return HttpResponse("")
         return _ingest_pill(request, "Buzón sin configurar", error=True)
     try:
         stats = scan_now()
@@ -456,6 +460,8 @@ def ingest_now(request):
     if stats["restored"]:
         parts.append("1 aviso recuperado" if stats["restored"] == 1
                      else f"{stats['restored']} avisos recuperados")
+    if auto and not parts:
+        return HttpResponse("")
     response = _ingest_pill(request, " · ".join(parts) or "Sin correos nuevos",
                             error=bool(stats["failed"]))
     if any(stats[k] for k in ("new", "fixed", "failed", "dismissed", "restored")):
