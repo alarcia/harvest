@@ -113,6 +113,7 @@ def home(request):
         # Emails the parser choked on: never silently dropped, so they get a
         # red banner until someone (an agent, probably) sorts them out.
         "parse_failures": RawEmail.objects.exclude(parse_error="")
+                                          .filter(dismissed=False)
                                           .order_by("-received_at", "-created_at")[:3],
         # Reviews marked as approved that have been waiting too long without
         # Amazon's confirmation email arriving.
@@ -449,9 +450,15 @@ def ingest_now(request):
         # says there are some, so the user knows to look down.
         parts.append("1 sin procesar" if stats["failed"] == 1
                      else f"{stats['failed']} sin procesar")
+    if stats["dismissed"]:
+        parts.append("1 aviso descartado" if stats["dismissed"] == 1
+                     else f"{stats['dismissed']} avisos descartados")
+    if stats["restored"]:
+        parts.append("1 aviso recuperado" if stats["restored"] == 1
+                     else f"{stats['restored']} avisos recuperados")
     response = _ingest_pill(request, " · ".join(parts) or "Sin correos nuevos",
                             error=bool(stats["failed"]))
-    if stats["new"] or stats["fixed"] or stats["failed"]:
+    if any(stats[k] for k in ("new", "fixed", "failed", "dismissed", "restored")):
         # Something changed under the view (new chips, or a new red banner):
         # reuse the trigger the manual pickup confirmation already fires, so
         # the section refetches itself in place — same view, same anchor, no

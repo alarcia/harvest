@@ -2630,6 +2630,32 @@ class ScanInboxTests(TestCase):
         self.assertEqual(second.stored, [])  # still in the inbox, still flagged
         self.assertTrue(RawEmail.objects.get().parse_error)
 
+    def test_removing_a_failure_from_the_inbox_dismisses_it_and_back_restores(self):
+        bad = _junk_email()
+        scan_inbox(connection_factory=lambda: FakeIMAP([(22, bad)]))
+
+        stats = scan_inbox(connection_factory=lambda: FakeIMAP([]))
+
+        self.assertEqual(stats["dismissed"], 1)
+        self.assertTrue(RawEmail.objects.get().dismissed)  # kept, only hidden
+
+        stats = scan_inbox(connection_factory=lambda: FakeIMAP([(23, bad)]))
+
+        self.assertEqual(stats["restored"], 1)
+        self.assertFalse(RawEmail.objects.get().dismissed)
+
+    def test_an_incomplete_sweep_dismisses_nothing(self):
+        scan_inbox(connection_factory=lambda: FakeIMAP([(22, _junk_email())]))
+        broken = FakeIMAP([(11, fixture("006-fwd-pedido-cargador-inalambrico.eml"))])
+        real_uid = broken.uid
+        broken.uid = lambda cmd, *args: (
+            ("NO", [None]) if cmd == "fetch" else real_uid(cmd, *args))
+
+        stats = scan_inbox(connection_factory=lambda: broken)
+
+        self.assertEqual(stats["dismissed"], 0)
+        self.assertFalse(RawEmail.objects.get().dismissed)
+
     @override_settings(GMAIL_TRASH_PROCESSED=False)
     def test_readonly_mode_never_touches_mailbox(self):
         good = fixture("006-fwd-pedido-cargador-inalambrico.eml")
@@ -2703,7 +2729,8 @@ class ManualIngestTests(TestCase):
         scan.assert_not_called()
 
     def test_new_mail_is_reported_and_the_view_refreshes(self):
-        stats = {"messages": 3, "new": 2, "fixed": 0, "failed": 0, "trashed": 2}
+        stats = {"messages": 3, "new": 2, "fixed": 0, "failed": 0, "trashed": 2,
+                 "dismissed": 0, "restored": 0}
         with patch("packages.views.scan_now", return_value=stats):
             response = self.client.post(reverse("ingest_now"))
         self.assertContains(response, "2 correos nuevos")
@@ -2712,13 +2739,15 @@ class ManualIngestTests(TestCase):
         self.assertEqual(response["HX-Trigger"], "package-updated")
 
     def test_a_single_email_is_counted_in_the_singular(self):
-        stats = {"messages": 1, "new": 1, "fixed": 0, "failed": 0, "trashed": 1}
+        stats = {"messages": 1, "new": 1, "fixed": 0, "failed": 0, "trashed": 1,
+                 "dismissed": 0, "restored": 0}
         with patch("packages.views.scan_now", return_value=stats):
             response = self.client.post(reverse("ingest_now"))
         self.assertContains(response, "1 correo nuevo")
 
     def test_nothing_new_says_so_and_leaves_the_view_alone(self):
-        stats = {"messages": 0, "new": 0, "fixed": 0, "failed": 0, "trashed": 0}
+        stats = {"messages": 0, "new": 0, "fixed": 0, "failed": 0, "trashed": 0,
+                 "dismissed": 0, "restored": 0}
         with patch("packages.views.scan_now", return_value=stats):
             response = self.client.post(reverse("ingest_now"))
         self.assertContains(response, "Sin correos nuevos")
@@ -2728,7 +2757,8 @@ class ManualIngestTests(TestCase):
         # Pressing ⟳ right after deploying a parser fix is exactly how the
         # user reaches for the button, so "sin correos nuevos" — technically
         # true, nothing new arrived — would read as "nothing happened".
-        stats = {"messages": 1, "new": 0, "fixed": 1, "failed": 0, "trashed": 1}
+        stats = {"messages": 1, "new": 0, "fixed": 1, "failed": 0, "trashed": 1,
+                 "dismissed": 0, "restored": 0}
         with patch("packages.views.scan_now", return_value=stats):
             response = self.client.post(reverse("ingest_now"))
         self.assertContains(response, "1 correo reprocesado")
@@ -2738,7 +2768,8 @@ class ManualIngestTests(TestCase):
     def test_unparseable_mail_shows_up_on_the_pill_and_refreshes(self):
         # The red banner spells out what broke; the pill just points at it,
         # which is why the refresh has to happen for a failure too.
-        stats = {"messages": 2, "new": 1, "fixed": 0, "failed": 1, "trashed": 1}
+        stats = {"messages": 2, "new": 1, "fixed": 0, "failed": 1, "trashed": 1,
+                 "dismissed": 0, "restored": 0}
         with patch("packages.views.scan_now", return_value=stats):
             response = self.client.post(reverse("ingest_now"))
         self.assertContains(response, "1 correo nuevo · 1 sin procesar")

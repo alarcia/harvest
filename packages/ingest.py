@@ -18,6 +18,8 @@ Rules that matter:
   reprocess` still exists as the instant, no-IMAP version of the same thing.
 - A failed parse is recorded on the RawEmail (the calendar shows it as a red
   banner) and never aborts the scan of the remaining messages.
+- Removing a failed email from the inbox is how the user dismisses its banner;
+  the RawEmail stays, and putting the email back brings the banner back.
 - "Ya no está disponible" is misleading (proven repeatedly): it drives no
   state change. "Se ha recogido" is treated as final truth: it confirms
   picked_up, and a pickup empties the whole point.
@@ -1278,13 +1280,17 @@ def scan_inbox(connection_factory=_default_connection):
     New mail is detected by Message-ID against the database, never by IMAP
     flags. With GMAIL_TRASH_PROCESSED on, processed emails are moved to Trash
     (failures stay put); otherwise the mailbox is opened read-only and left
-    untouched. Every action is logged with a timestamp.
+    untouched. Failures no longer in the inbox are dismissed. Every action is
+    logged with a timestamp.
     """
     if not (settings.GMAIL_IMAP_USER and settings.GMAIL_IMAP_APP_PASSWORD):
         raise RuntimeError("GMAIL_IMAP_USER / GMAIL_IMAP_APP_PASSWORD are not set.")
 
     trash = settings.GMAIL_TRASH_PROCESSED
-    stats = {"messages": 0, "new": 0, "fixed": 0, "failed": 0, "trashed": 0}
+    stats = {"messages": 0, "new": 0, "fixed": 0, "failed": 0, "trashed": 0,
+             "dismissed": 0, "restored": 0}
+    seen = set()
+    started = timezone.now()
     with connection_factory() as conn:
         conn.login(settings.GMAIL_IMAP_USER, settings.GMAIL_IMAP_APP_PASSWORD)
         status, _ = conn.select("INBOX", readonly=not trash)
@@ -1309,6 +1315,7 @@ def scan_inbox(connection_factory=_default_connection):
                 continue
             stats["messages"] += 1
             record, outcome = process_message(msg_data[0][1])
+            seen.add(record.message_id)
             when = timezone.localtime(record.received_at).strftime("%d %b %H:%M") \
                 if record.received_at else "fecha ?"
             if outcome == Outcome.NEW and record.parse_error:
@@ -1329,6 +1336,18 @@ def scan_inbox(connection_factory=_default_connection):
                 logger.debug("Ya en base de datos: %r", record.subject[:70])
             if trash and record.processed:
                 _trash(conn, uid, record, stats)
+    # Only after reading every message: an unfetched one is not a removed one.
+    if stats["messages"] == len(uids):
+        failures = RawEmail.objects.exclude(parse_error="")
+        stats["restored"] = failures.filter(
+            message_id__in=seen, dismissed=True).update(dismissed=False)
+        # created_at guard: an overlapping sweep may store mail newer than our search.
+        stats["dismissed"] = failures.filter(
+            dismissed=False, created_at__lt=started,
+        ).exclude(message_id__in=seen).update(dismissed=True)
+        if stats["dismissed"] or stats["restored"]:
+            logger.info("Avisos: %d descartado(s) al salir de la bandeja, %d recuperado(s)",
+                        stats["dismissed"], stats["restored"])
     logger.info(
         "Escaneo completado: %d en bandeja, %d nuevos, %d reprocesados, "
         "%d sin parsear, %d a papelera",

@@ -58,6 +58,6 @@ class PackageAdmin(admin.ModelAdmin):
 class RawEmailAdmin(admin.ModelAdmin):
     list_display = ("__str__", "kind", "received_at", "processed",
                     "parse_error", "note")
-    list_filter = ("processed", "kind")
+    list_filter = ("processed", "dismissed", "kind")
     search_fields = ("subject", "message_id", "parse_error")
     readonly_fields = ("raw",)

@@ -555,6 +555,8 @@ class RawEmail(models.Model):
     kind = models.CharField(max_length=32, blank=True)
     parse_error = models.TextField(blank=True)
     note = models.CharField(max_length=255, blank=True)
+    # A failure the user removed from the inbox: off the banner, still stored.
+    dismissed = models.BooleanField(default=False)
     package = models.ForeignKey(
         "Package", null=True, blank=True, on_delete=models.SET_NULL,
         related_name="emails",
