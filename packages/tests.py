@@ -4576,3 +4576,18 @@ class CancelledAndReturnedPackageTests(TestCase):
                          [(date(2026, 10, 20), "returned", "")])
 
 
+class AppVersionTests(TestCase):
+    @override_settings(STORAGES={
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    })
+    def test_topbar_and_status_bar_show_version_month_and_short_hash(self):
+        stamp = {'version': '1.9', 'commit': '835fc8e4badff98db54712ff42bee05af19f1b13',
+                 'date': datetime.fromisoformat('2026-12-08T13:05:00+00:00')}
+        with patch('harvest.version.APP_VERSION', stamp):
+            html = self.client.get(reverse('home')).content.decode()
+        self.assertIn('v1.9', html)
+        self.assertIn('Versión 1.9 · diciembre de 2026 · 835fc8e\n', html)
+        # Hover carries the full hash and the commit time in Madrid (UTC+1).
+        self.assertIn('Commit 835fc8e4badff98db54712ff42bee05af19f1b13 · 8 de diciembre de 2026, 14:05', html)
+
+

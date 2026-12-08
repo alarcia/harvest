@@ -22,7 +22,10 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build image
-        run: docker build -t ghcr.io/${{ github.repository }}:latest .
+        run: |
+          docker build -t ghcr.io/${{ github.repository }}:latest \
+            --build-arg GIT_SHA=${{ github.sha }} \
+            --build-arg GIT_DATE="$(git log -1 --format=%cI)" .
 
       # Inside the image about to ship, before it is pushed: a failure stops
       # here and the Pi keeps its old image. DJANGO_DEBUG=True matches a dev

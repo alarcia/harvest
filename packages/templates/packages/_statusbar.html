@@ -1,0 +1,9 @@
+{% comment %}Always-visible deploy stamp: a new hash means a new deploy, even when
+nothing else on screen changed. The full hash and exact commit time sit in the
+hover title.{% endcomment %}
+{% with v=app_version %}
+<footer class="app-statusbar"
+        title="Commit {{ v.commit|default:'desconocido' }}{% if v.date %} · {{ v.date|date:'j \d\e F \d\e Y, H:i' }}{% endif %}">
+  Versión {{ v.version }}{% if v.date %} · {{ v.date|date:'F \d\e Y' }}{% endif %}{% if v.commit %} · {{ v.commit|slice:':7' }}{% endif %}
+</footer>
+{% endwith %}

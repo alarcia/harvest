@@ -63,6 +63,32 @@ Three kinds of destination are handled distinctly:
   published through a Cloudflare Tunnel and gated by Cloudflare Access. GitHub Actions builds,
   tests and deploys.
 
+## Versioning
+
+The version shows next to the "Harvest." brand and in a thin status bar that is always visible
+at the foot of the screen (`Versión 1.9 · diciembre de 2026 · 835fc8e`). Hover over the bar to
+see the full commit hash and the exact commit time. The hash changes on every deploy, so the
+bar tells you whether a change that leaves no other visible trace is already live.
+
+- **Version**: set by hand in `pyproject.toml` (then `uv lock`). A new block of features bumps
+  the minor version. Fixes and small tweaks keep the current version; the hash tells deploys
+  apart.
+- **Commit and date**: the image has no `.git`, so the deploy workflow passes them to
+  `docker build` as `GIT_SHA` / `GIT_DATE`. A local run asks git directly.
+
+| Version | Date           | Highlights                                                                       |
+| ------- | -------------- | -------------------------------------------------------------------------------- |
+| 1.9     | Dec 2026       | Automatic inbox sweep on app load, dismissable unparsed emails, version stamp    |
+| 1.8     | Nov 2026       | Correos Express, tracking by item id, new "review published" email template      |
+| 1.7     | Oct–Nov 2026   | Multi-item orders split per item, cancelled and returned packages                |
+| 1.6     | Oct 2026       | Grouping by pickup code, "last mile" state, delivery stats modal                 |
+| 1.5     | Oct 2026       | Daily review goals and alerts for reviews stuck before publication               |
+| 1.4     | Oct 2026       | Reviews redesign: stats banner, product search, mobile bottom navigation         |
+| 1.3     | Sep 2026       | Review due dates and the calendar projection engine                              |
+| 1.2     | Aug–Sep 2026   | Day detail view, pickup points with map links                                    |
+| 1.1     | Aug 2026       | Suggestion polish, copy buttons, Amazon links, image zoom                        |
+| 1.0     | Aug 2026       | AI-assisted review drafts (first release with suggestions)                       |
+
 ## Calendar vocabulary
 
 Each parcel renders as one or more chips, keyed by a rendering `kind` that maps onto its

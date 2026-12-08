@@ -259,7 +259,7 @@
     .app-topbar .ingest-status {
       position: fixed;
       left: 50%;
-      bottom: 1.1rem;
+      bottom: 2rem;
       z-index: 40;
       transform: translateX(-50%);
       pointer-events: none;
@@ -286,6 +286,26 @@
     }
     @keyframes pill-in { from { opacity: 0; transform: translateY(6px); } }
     @keyframes pill-out { to { opacity: 0; } }
+    .app-topbar .version {
+      align-self: flex-end;
+      margin: 0 .3rem .2rem -.2rem;
+      font-size: .65rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    /* ---- status bar: always-visible deploy stamp ---- */
+    .app-statusbar {
+      flex: none;
+      padding: .1rem .5rem;
+      border-top: 1px solid var(--border);
+      font-size: .6rem;
+      line-height: 1.4;
+      color: var(--muted);
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     /* ---- mobile bottom navigation bar ---- */
     .app-bottombar {
       display: none;
@@ -401,7 +421,7 @@
       .app-topbar .nav-link { display: none; }
       .app-bottombar { display: flex; }
       .app-topbar .ingest-status {
-        bottom: calc(3.8rem + env(safe-area-inset-bottom, 0px));
+        bottom: calc(4.7rem + env(safe-area-inset-bottom, 0px));
       }
     }
 

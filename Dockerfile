@@ -11,6 +11,11 @@ COPY . .
 
 ENV PATH="/app/.venv/bin:$PATH"
 
+# Shown in the app's status bar (see harvest/version.py); .git is not in the image.
+ARG GIT_SHA=""
+ARG GIT_DATE=""
+ENV HARVEST_COMMIT=$GIT_SHA HARVEST_COMMIT_DATE=$GIT_DATE
+
 # A build has no environment, and settings.py now refuses to start without a
 # real DJANGO_SECRET_KEY. Hand collectstatic a throwaway one, scoped to this
 # single command: it only walks the static files, never signs anything, and
