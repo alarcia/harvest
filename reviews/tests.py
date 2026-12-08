@@ -1834,23 +1834,36 @@ class UrgentUncappedTests(TestCase):
         # Total badge reflects all 4 overdue items (1 draft + 3 pending)
         self.assertEqual(response.context["vencidas_count"], 4)
 
+    @override_settings(STORAGES={
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    })  # the full page renders the topbar's {% static %} logo; no manifest in tests
     def test_section_fragments_refresh_the_nav_badge_out_of_band(self):
         # The bars sit outside #app-view and are never re-fetched, so both
         # sections' fragments must re-send the "Reseñas" link of each bar out
-        # of band, carrying the current count — including none at all.
+        # of band, carrying the current count — including none at all — and
+        # aimed at the ids the bars really carry.
         review = self._create_overdue_review(days_ago=3)
 
         def oob_links(url):
             html = self.client.get(url, HTTP_HX_REQUEST="true").content.decode()
             return html[html.index("<template>"):html.index("</template>")]
 
-        for url in (reverse("home"), reverse("reviews_list")):
+        # htmx's settle step leaves the server-rendered class on the swapped
+        # links, so each section must render its own highlight.
+        for url, css in ((reverse("home"), 'class="nav-link"'),
+                         (reverse("reviews_list"), 'class="nav-link active"')):
             links = oob_links(url)
             self.assertEqual(links.count('hx-swap-oob="true"'), 2)
+            self.assertEqual(links.count(css), 2)
             self.assertIn('id="nav-reviews-top"', links)
             self.assertIn('id="nav-reviews-bottom"', links)
             self.assertEqual(links.count('<span class="badge">1</span>'), 2)
             self.assertEqual(links.count('aria-label="Reseñas, 1 vencidas"'), 2)
+
+        html = self.client.get(reverse("reviews_list")).content.decode()
+        bars = html[:html.index("<template>")] + html[html.index("</template>"):]
+        self.assertIn('id="nav-reviews-top"', bars)
+        self.assertIn('id="nav-reviews-bottom"', bars)
 
         review.status = Review.Status.APPROVED
         review.approved_on = self.today
