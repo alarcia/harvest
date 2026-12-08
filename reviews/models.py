@@ -311,6 +311,9 @@ class Review(models.Model):
     # The hard-reminder day: pickup + 14 days by default, editable per review.
     due_on = models.DateField(null=True, blank=True)
     approved_on = models.DateField(null=True, blank=True)
+    # Exact moment of approval, to order several reviews written the same day.
+    # Null for older rows: they fall back to `created_at` as tie-breaker.
+    approved_at = models.DateTimeField(null=True, blank=True)
     published_on = models.DateField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)

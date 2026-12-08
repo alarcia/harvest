@@ -37,7 +37,9 @@ def _due_on(review, fallback=date.max):
 
 
 def _confirmed_on(review):
-    return review.approved_on or review.published_on or review.created_at.date()
+    # Date first; the exact approval time (or creation, for old rows) breaks same-day ties.
+    return (review.approved_on or review.published_on or review.created_at.date(),
+            review.approved_at or review.created_at)
 
 
 def _reviews_url(cycle=None, non_vine=False):
@@ -575,8 +577,9 @@ def review_approve(request, pk):
 
     if request.method == "POST":
         review.status = Review.Status.APPROVED
+        review.approved_at = timezone.now()
         review.approved_on = timezone.localdate()
-        review.save(update_fields=["status", "approved_on", "updated_at"])
+        review.save(update_fields=["status", "approved_on", "approved_at", "updated_at"])
         # The review is done — close every modal instead of landing back on
         # the card.  The inline script triggers the same closing animation
         # the × button uses; the empty swap that follows clears the slot.

@@ -1948,3 +1948,14 @@ class ReviewModelPropertyTests(TestCase):
         self.assertFalse(r_approved.is_draft)
         r_published = Review(status=Review.Status.PUBLISHED, notes="Apuntes")
         self.assertFalse(r_published.is_draft)
+
+
+class ConfirmedSameDayOrderTests(TestCase):
+    def test_same_day_reviews_sort_by_approval_time(self):
+        from reviews.views import _confirmed_on
+        day = timezone.localdate()
+        now = timezone.now()
+        early = Review.objects.create(approved_on=day, approved_at=now - timedelta(hours=3))
+        late = Review.objects.create(approved_on=day, approved_at=now - timedelta(hours=1))
+        ordered = sorted([early, late], key=_confirmed_on, reverse=True)
+        self.assertEqual(ordered, [late, early])

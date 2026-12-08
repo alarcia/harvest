@@ -1,7 +1,7 @@
 <li class="rev-item" data-product-title="{{ r.product_title|default:'' }}"
     data-is-vine="{% if r.is_vine %}true{% else %}false{% endif %}"{% if is_other_cycle %} data-other-cycle="true"{% endif %}
-    data-review-on="{% if r.approved_on %}{{ r.approved_on|date:'Y-m-d' }}{% elif r.published_on %}{{ r.published_on|date:'Y-m-d' }}{% else %}{{ r.created_at|date:'Y-m-d' }}{% endif %}"
-    data-written-on="{% if r.approved_on %}{{ r.approved_on|date:'Y-m-d' }}{% elif r.published_on %}{{ r.published_on|date:'Y-m-d' }}{% else %}{{ r.created_at|date:'Y-m-d' }}{% endif %}"
+    data-review-on="{% if r.approved_at %}{{ r.approved_at|date:'Y-m-d\TH:i:s' }}{% elif r.approved_on %}{{ r.approved_on|date:'Y-m-d' }}{% elif r.published_on %}{{ r.published_on|date:'Y-m-d' }}{% else %}{{ r.created_at|date:'Y-m-d' }}{% endif %}"
+    data-written-on="{% if r.approved_at %}{{ r.approved_at|date:'Y-m-d\TH:i:s' }}{% elif r.approved_on %}{{ r.approved_on|date:'Y-m-d' }}{% elif r.published_on %}{{ r.published_on|date:'Y-m-d' }}{% else %}{{ r.created_at|date:'Y-m-d' }}{% endif %}"
     data-published-on="{% if r.published_on %}{{ r.published_on|date:'Y-m-d' }}{% endif %}"
     data-ordered-on="{% if r.package and r.package.ordered_on %}{{ r.package.ordered_on|date:'Y-m-d' }}{% endif %}"
     data-received-on="{% if r.package and r.package.received_on %}{{ r.package.received_on|date:'Y-m-d' }}{% endif %}">
