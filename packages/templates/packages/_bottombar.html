@@ -8,13 +8,7 @@ and hidden on desktop, keeping the topbar airy on small screens.{% endcomment %}
      hx-get="{% url 'home' %}" hx-target="#app-view" hx-swap="outerHTML" hx-push-url="{% url 'home' %}">
     <span class="ico">📅</span><span class="label">Calendario</span>
   </a>
-  <a class="nav-link{% if active_nav == 'reviews' %} active{% endif %}"
-     href="{% url 'reviews_list' %}"
-     aria-label="Reseñas{% if vencidas_count %}, {{ vencidas_count }} vencidas{% endif %}" title="Reseñas"
-     hx-get="{% url 'reviews_list' %}" hx-target="#app-view" hx-swap="outerHTML" hx-push-url="{% url 'reviews_list' %}">
-    <span class="ico">⭐</span><span class="label">Reseñas</span>
-    {% if vencidas_count %}<span class="badge">{{ vencidas_count }}</span>{% endif %}
-  </a>
+  {% include "packages/_reviews_nav_link.html" with nav_id="nav-reviews-bottom" %}
   <a class="nav-link external" href="/admin/" target="_blank" rel="noopener"
      aria-label="Panel de administración" title="Panel de administración">
     <span class="ico">🪄</span><span class="label">Admin ↗</span>

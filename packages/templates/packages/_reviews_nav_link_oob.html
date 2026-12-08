@@ -1,0 +1,10 @@
+{% comment %}Both bars' "Reseñas" links, re-sent out of band at the foot of each
+section fragment (_calendar.html, _reviews.html). The bars sit outside
+#app-view and are never re-fetched, so this is how the red badge follows every
+swap and package-updated refresh of the section, not only full page loads.
+Inside a <template> so it stays inert on a full page load, where the bars
+already carry it; htmx swaps OOB content out of a <template> and drops it.{% endcomment %}
+<template>
+  {% include "packages/_reviews_nav_link.html" with nav_id="nav-reviews-top" oob=True %}
+  {% include "packages/_reviews_nav_link.html" with nav_id="nav-reviews-bottom" oob=True %}
+</template>

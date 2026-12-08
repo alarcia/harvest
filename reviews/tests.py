@@ -1834,6 +1834,31 @@ class UrgentUncappedTests(TestCase):
         # Total badge reflects all 4 overdue items (1 draft + 3 pending)
         self.assertEqual(response.context["vencidas_count"], 4)
 
+    def test_section_fragments_refresh_the_nav_badge_out_of_band(self):
+        # The bars sit outside #app-view and are never re-fetched, so both
+        # sections' fragments must re-send the "Reseñas" link of each bar out
+        # of band, carrying the current count — including none at all.
+        review = self._create_overdue_review(days_ago=3)
+
+        def oob_links(url):
+            html = self.client.get(url, HTTP_HX_REQUEST="true").content.decode()
+            return html[html.index("<template>"):html.index("</template>")]
+
+        for url in (reverse("home"), reverse("reviews_list")):
+            links = oob_links(url)
+            self.assertEqual(links.count('hx-swap-oob="true"'), 2)
+            self.assertIn('id="nav-reviews-top"', links)
+            self.assertIn('id="nav-reviews-bottom"', links)
+            self.assertEqual(links.count('<span class="badge">1</span>'), 2)
+            self.assertEqual(links.count('aria-label="Reseñas, 1 vencidas"'), 2)
+
+        review.status = Review.Status.APPROVED
+        review.approved_on = self.today
+        review.save(update_fields=["status", "approved_on"])
+        links = oob_links(reverse("reviews_list"))
+        self.assertEqual(links.count('hx-swap-oob="true"'), 2)
+        self.assertNotIn('class="badge"', links)
+
 
 class ReviewsSearchTests(TestCase):
     def setUp(self):

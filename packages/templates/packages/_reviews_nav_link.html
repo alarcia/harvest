@@ -1,0 +1,11 @@
+{% comment %}The "Reseñas" link, identical in both bars. Every section fragment
+re-sends it out of band (see _reviews_nav_link_oob.html); the stable id is what
+lets htmx keep keyboard focus on it across that swap.{% endcomment %}
+<a id="{{ nav_id }}" class="nav-link{% if active_nav == 'reviews' %} active{% endif %}"
+   href="{% url 'reviews_list' %}"
+   aria-label="Reseñas{% if vencidas_count %}, {{ vencidas_count }} vencidas{% endif %}" title="Reseñas"
+   hx-get="{% url 'reviews_list' %}" hx-target="#app-view" hx-swap="outerHTML" hx-push-url="{% url 'reviews_list' %}"{% if oob %}
+   hx-swap-oob="true"{% endif %}>
+  <span class="ico">⭐</span><span class="label">Reseñas</span>
+  {% if vencidas_count %}<span class="badge">{{ vencidas_count }}</span>{% endif %}
+</a>
