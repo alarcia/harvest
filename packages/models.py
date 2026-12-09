@@ -76,7 +76,7 @@ class Config(models.Model):
 
     # The template that shapes a proposal. It lives here and **ships empty**,
     # deliberately: this repository is public and the wording is the user's
-    # own business (ROADMAP, "public-repo discretion"). Blank ⇒ the feature
+    # own business (AGENTS.md, "Conventions"). Blank ⇒ the feature
     # says it isn't set up rather than sending something half-built.
     #
     # `reviews.suggest` substitutes four markers into it, all optional — a

@@ -11,70 +11,73 @@
     <a href="https://www.cloudflare.com/"><img src="https://img.shields.io/badge/Cloudflare-F38020?logo=cloudflare&logoColor=white" alt="Cloudflare" /></a>
   </p>
 
-  <p align="center"><strong>A self-hosted calendar that turns parcel notification emails into a mobile view of what's arriving, waiting, and about to expire</strong></p>
+  <p align="center"><strong>A self-hosted app that turns parcel notification emails into a mobile calendar of what's arriving, waiting, and about to expire, and a to-do list of the product reviews still owed</strong></p>
 
   <p>
-    <img height="420" alt="Harvest desktop calendar view" src="https://github.com/user-attachments/assets/d2b715d9-34e2-48c1-a5ae-b345c752af41" />
-    <img height="420" alt="Harvest mobile calendar view" src="assets/screenshot_mobile.png" />
+    <img height="420" alt="Harvest calendar, fortnight view on desktop" src="assets/screenshot_desktop.png" />
+    <img height="420" alt="Harvest calendar, agenda view on a phone" src="assets/screenshot_mobile.png" />
   </p>
 
 </div>
 
 ## About
 
-Harvest tracks parcels from the moment they're ordered to the day they're collected. A
-dedicated mailbox receives the delivery notification emails; an IMAP worker parses them and
-follows each parcel through its lifecycle — ordered, shipped, ready for pickup, collected —
-rendered as a mobile-first calendar, so the next pickup trip is obvious at a glance.
+Amazon pickup points hold a parcel for a few days (about 3 at a Locker, 7 at a Counter), and the
+deadline hides in one of several emails. Amazon Vine adds another: each product must be reviewed,
+and the share reviewed in each six-month cycle decides the member's tier.
 
-Three kinds of destination are handled distinctly:
+Harvest reads those emails from a dedicated mailbox and draws each parcel on a calendar, from
+order to pickup, so the next trip is obvious at a glance. Each Vine product joins a review
+backlog with its due date and a suggested draft, rewritten and published by hand. By destination:
 
-- **Amazon pickup points** (Lockers and Counters) — the "ready for pickup" email carries a hard
-  deadline, read straight from the message and never estimated.
-- **Home deliveries** — tracked until they land; no trip and no deadline, delivery is the
-  terminal state.
-- **Non-Amazon drop-off points** — no email trail, so these are logged by hand.
+- **Amazon Lockers and Counters**: the "ready for pickup" email carries the real deadline; until
+  it arrives, the calendar forecasts one from the estimated arrival and draws it dashed.
+- **Home deliveries**: tracked until they land, with no trip and no deadline. A missed delivery
+  left at the carrier's office becomes an urgent pickup instead.
+- **A local shop used as a delivery address**: its notice emails are parsed too, but nothing
+  confirms the pickup, so it is closed by hand from the parcel's card.
+- **Any other drop-off point**: no email trail, so it is added by hand.
 
 ## How it works
 
-- **Ingestion** — a worker polls the mailbox over IMAP on a loop. Every raw email is stored
-  before parsing, matched to its parcel by order and shipment id, and de-duplicated by
-  `Message-ID`. Processed mail is moved to Trash so the inbox self-cleans; anything the parser
-  doesn't recognise is flagged on the calendar rather than dropped. Because the scan is
-  idempotent, a parser fix can be replayed over stored failures with `manage.py reprocess`.
-  Every action is logged with a timestamp.
-- **Calendar** — a month / fortnight / week view built from server-rendered templates and HTMX
-  fragment swaps, with no JavaScript build step. Each parcel is a chip on the days that matter;
-  tapping a day opens it enlarged in a modal, and each chip a card with the product name, photo,
-  destination, and a link to the pickup barcode. Fortnight is the default view; on phones it
-  renders as a vertical agenda and the month as a dot map, so chips stay readable and tappable.
-- **Manual entry** — handled by the Django admin, which doubles as the data-repair safety net.
+- **Ingestion**: a worker polls the mailbox over IMAP every 10 minutes, and opening the app
+  sweeps it too. Each raw email is stored before parsing, matched to its parcel by shipment id,
+  then order id, and de-duplicated by `Message-ID`; processed mail moves to Trash. An email the
+  parser doesn't recognise is flagged on the calendar and retried on every sweep.
+- **Calendar**: month and fortnight views, each parcel a chip on the days that matter; an
+  estimate Amazon misses rides on today until the parcel arrives. Tapping a chip opens a card
+  with the product photo, destination and pickup barcode. Desktop opens on the month; phones
+  open on the fortnight as a vertical agenda and draw the month as colored dots.
+- **Reviews**: each product is due 14 days after it arrives. The review screen tracks the
+  current Vine cycle (share of orders reviewed against the 90% target, a daily goal from the
+  recent order pace) and flags reviews posted but not confirmed live after 7 days.
+- **Manual entry**: the + button adds a parcel no email announces; the Django admin repairs
+  data and holds the personal settings (addresses, amounts), keeping them out of the code.
 
 ## Stack
 
-- **Backend** — Django + SQLite, server-rendered templates, HTMX for interactivity without a
-  build step. Chosen for being opinionated: fewer ways to write the same thing keeps the code
-  predictable and reviewable.
-- **Ingestion** — IMAP with an App Password rather than the Gmail API, which in "Testing" mode
-  expires refresh tokens weekly and would require a restricted-scope security assessment to
-  publish. `BeautifulSoup` + `dateparser` do the parsing; it's written as a pure function and
-  tested against real email fixtures kept out of version control.
-- **Infrastructure** — Docker (a web container and an ingest worker) on a Raspberry Pi,
-  published through a Cloudflare Tunnel and gated by Cloudflare Access. GitHub Actions builds,
-  tests and deploys.
+- **Django + SQLite**: server-rendered templates with HTMX swaps, so no JavaScript build step.
+  Django because it is opinionated: fewer ways to write the same thing keep the code predictable.
+  SQLite because the load is trivial and the database is one file, shared by both containers.
+- **IMAP with an App Password** rather than the Gmail API, which in Testing mode expires refresh
+  tokens weekly and needs a restricted-scope security assessment to publish. The mailbox is
+  dedicated, so a leaked password exposes only parcel emails. `BeautifulSoup` + `dateparser`
+  parse each email in a pure function that raises instead of guessing.
+- **Docker on a Raspberry Pi**, published through a Cloudflare Tunnel and gated by Cloudflare
+  Access, so the app needs no login code beyond the Django admin's. GitHub Actions builds the
+  ARM64 image, runs the tests inside it and deploys that same image.
+
+## How it was built
+
+Design, architecture, feature decisions, code review and testing are not delegated. AI coding
+agents write most of the implementation, working from those decisions and the rules in
+[AGENTS.md](AGENTS.md).
 
 ## Versioning
 
-The version shows next to the "Harvest." brand and in a thin status bar that is always visible
-at the foot of the screen (`Versión 1.9 · diciembre de 2026 · 835fc8e`). Hover over the bar to
-see the full commit hash and the exact commit time. The hash changes on every deploy, so the
-bar tells you whether a change that leaves no other visible trace is already live.
-
-- **Version**: set by hand in `pyproject.toml` (then `uv lock`). A new block of features bumps
-  the minor version. Fixes and small tweaks keep the current version; the hash tells deploys
-  apart.
-- **Commit and date**: the image has no `.git`, so the deploy workflow passes them to
-  `docker build` as `GIT_SHA` / `GIT_DATE`. A local run asks git directly.
+The version shows next to the brand and in a status bar at the foot of the screen
+(`Versión 1.9 · diciembre de 2026 · 07bdc5b`); hovering it shows the full commit hash and time.
+The hash changes on every deploy, so the bar tells whether a change with no visible trace is live.
 
 | Version | Date           | Highlights                                                                       |
 | ------- | -------------- | -------------------------------------------------------------------------------- |
@@ -87,28 +90,7 @@ bar tells you whether a change that leaves no other visible trace is already liv
 | 1.3     | Sep 2026       | Review due dates and the calendar projection engine                              |
 | 1.2     | Aug–Sep 2026   | Day detail view, pickup points with map links                                    |
 | 1.1     | Aug 2026       | Suggestion polish, copy buttons, Amazon links, image zoom                        |
-| 1.0     | Aug 2026       | AI-assisted review drafts (first release with suggestions)                       |
-
-## Calendar vocabulary
-
-Each parcel renders as one or more chips, keyed by a rendering `kind` that maps onto its
-lifecycle state — several kinds share one state, drawn differently by how the day relates to
-the deadline:
-
-| Chip        | Rendered as               | Lifecycle state   |
-| ----------- | ------------------------- | ----------------- |
-| `ordered`   | hollow dot                | in transit        |
-| `shipped`   | filled dot                | in transit        |
-| `estimated` | dashed box                | in transit        |
-| `waiting`   | filled box                | awaiting pickup   |
-| `deadline`  | red box (last safe day)   | awaiting pickup   |
-| `leaves`    | red dashed box (may go)   | awaiting pickup   |
-| `picked`    | muted ✓                   | picked up         |
-| `delivered` | muted 🏠                   | delivered (home)  |
-
-On a phone the month view draws these same kinds as color-coded dots (hollow = on the way,
-filled = waiting, red = hurry, muted = done); reading happens in the agenda-style fortnight
-view or by tapping a day.
+| 1.0     | Aug 2026       | Suggested review drafts (first release with suggestions)                         |
 
 ---
 
