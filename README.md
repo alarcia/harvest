@@ -14,8 +14,9 @@
   <p align="center"><strong>A self-hosted app that turns parcel notification emails into a mobile calendar of what's arriving, waiting, and about to expire, and a to-do list of the product reviews still owed</strong></p>
 
   <p>
-    <img height="420" alt="Harvest calendar, fortnight view on desktop" src="assets/screenshot_desktop.png" />
-    <img height="420" alt="Harvest calendar, agenda view on a phone" src="assets/screenshot_mobile.png" />
+    <img width="64%" alt="Harvest calendar, fortnight view on desktop" src="assets/screenshot_desktop.png" />
+    &emsp;
+    <img width="18%" alt="Harvest calendar, agenda view on a phone" src="assets/screenshot_mobile.png" />
   </p>
 
 </div>
