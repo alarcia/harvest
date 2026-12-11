@@ -76,37 +76,22 @@ def wants_fragment(request):
 def home(request):
     """The calendar. Full page normally, bare fragment for HTMX swaps."""
     today = timezone.localdate()
-    # Phones open on the fortnight agenda — this week's trip and the next
-    # one's — with the month grid one tap away as the overview. MDN's
-    # recommended sniff: every phone UA carries "Mobi".
-    fallback = ("fortnight" if "Mobi" in request.META.get("HTTP_USER_AGENT", "")
-                else "month")
-    view = request.GET.get("view", fallback)
-    if view not in ("month", "fortnight"):
-        view = fallback
+    # The fortnight is the only calendar view. Ignore retired view parameters
+    # so old links keep opening the current calendar rather than a stale layout.
+    view = "fortnight"
     anchor = calendar.parse_anchor(request.GET.get("anchor"), today)
     direction = request.GET.get("dir")
 
-    if view == "month":
-        first = anchor.replace(day=1)
-        next_first = (first + timedelta(days=31)).replace(day=1)
-        start = calendar.monday(first)
-        n_weeks = ((next_first - timedelta(days=1) - start).days // 7) + 1
-        prev_anchor, next_anchor = (first - timedelta(days=1)).replace(day=1), next_first
-        month = first
-    else:
-        start = calendar.monday(anchor)
-        n_weeks = calendar.VIEW_WEEKS[view]
-        prev_anchor, next_anchor = start - timedelta(weeks=n_weeks), start + timedelta(weeks=n_weeks)
-        month = None
+    start = calendar.monday(anchor)
+    n_weeks = calendar.VIEW_WEEKS[view]
+    prev_anchor, next_anchor = start - timedelta(weeks=n_weeks), start + timedelta(weeks=n_weeks)
 
     end = start + timedelta(weeks=n_weeks, days=-1)
     chips = calendar.get_chips(start, end, today)
-    weeks = calendar.build_calendar_weeks(start, n_weeks, today, month, chips)
+    weeks = calendar.build_calendar_weeks(start, n_weeks, today, None, chips)
 
     context = {
         "view": view,
-        "month": month,
         "range_start": start,
         "range_end": end,
         "weeks": weeks,
@@ -131,10 +116,6 @@ def home(request):
             # Where the calendar is right now: what it refetches when a
             # package changes under it (the manual pickup confirmation).
             "current": _nav(view, anchor),
-            # Switching views recenters on today: the calendar is about the
-            # coming weeks, not about wandering off into other periods.
-            "views": [(v, label, _nav(v, today)) for v, label in
-                      (("month", "Mes"), ("fortnight", "Quincena"))],
         },
     }
     template = "packages/_calendar.html" if wants_fragment(request) else "packages/calendar.html"

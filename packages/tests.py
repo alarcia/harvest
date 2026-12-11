@@ -3103,7 +3103,7 @@ class CalendarViewTests(TestCase):
             actual_arrival=timezone.localdate() - timedelta(days=arrived_days_ago),
         )
 
-    def _on_monday(self, view="month"):
+    def _on_monday(self):
         """The board as it looks on a Monday. The Pepe chip always rides on
         today, so the shop's closing day is reached by moving "today", not by
         navigating the calendar."""
@@ -3689,17 +3689,22 @@ class CalendarViewTests(TestCase):
             reverse("package_detail", args=[pkg.pk])).content.decode()
         self.assertIn("previsión", html)
 
-    def test_phone_defaults_to_fortnight_desktop_to_month(self):
-        # No explicit view: phone UA opens fortnight agenda, desktop opens month overview.
+    def test_calendar_always_uses_fortnight(self):
+        # The retired month view and unknown view parameters fall back to the fortnight.
         phone = self.client.get(
             reverse("home"), HTTP_HX_REQUEST="true",
             HTTP_USER_AGENT="Mozilla/5.0 (Linux; Android 16; SM-S936B) Mobile Safari")
         self.assertIn(b"view-fortnight", phone.content)
         desktop = self.client.get(reverse("home"), HTTP_HX_REQUEST="true")
-        self.assertIn(b"view-month", desktop.content)
-        explicit = self.client.get(reverse("home") + "?view=month",
-                                   HTTP_HX_REQUEST="true", HTTP_USER_AGENT="Mobile")
-        self.assertIn(b"view-month", explicit.content)
+        self.assertIn(b"view-fortnight", desktop.content)
+        self.assertIn(
+            f"{reverse('home')}?view=fortnight&amp;anchor=".encode(),
+            desktop.content,
+        )
+        stale = self.client.get(reverse("home") + "?view=month",
+                                HTTP_HX_REQUEST="true")
+        self.assertIn(b"view-fortnight", stale.content)
+        self.assertNotIn(b"view-month", stale.content)
         explicit_desktop = self.client.get(reverse("home") + "?view=fortnight",
                                            HTTP_HX_REQUEST="true")
         self.assertIn(b"view-fortnight", explicit_desktop.content)
@@ -3710,15 +3715,13 @@ class CalendarViewTests(TestCase):
         self.assertIn(b"view-fortnight", res_mobile.content)
         self.assertNotIn(b"view-week", res_mobile.content)
         res_desktop = self.client.get(reverse("home") + "?view=week", HTTP_HX_REQUEST="true")
-        self.assertIn(b"view-month", res_desktop.content)
+        self.assertIn(b"view-fortnight", res_desktop.content)
         self.assertNotIn(b"view-week", res_desktop.content)
 
-    def test_view_selector_contains_only_fortnight_and_month(self):
-        # Binary selector with Quincena and Mes; Semana is gone.
+    def test_calendar_view_selector_is_removed(self):
         html = self.client.get(reverse("home"), HTTP_HX_REQUEST="true").content.decode()
-        self.assertIn(">Quincena</button>", html)
-        self.assertIn(">Mes</button>", html)
-        self.assertNotIn(">Semana</button>", html)
+        self.assertNotIn("cal-views", html)
+        self.assertNotIn(">Mes</button>", html)
 
     def test_calendar_banner_shows_stuck_approved_reviews(self):
         # A review approved > 7 days ago surfaces in the calendar's parse-alert banner.
@@ -3796,38 +3799,6 @@ class CalendarViewTests(TestCase):
         self._picked(counter, "Mantel de flores", today)
         html = self.client.get(reverse("home"), HTTP_HX_REQUEST="true").content
         self.assertIn(reverse("day_detail", args=[today.isoformat()]).encode(), html)
-
-    def test_month_view_truncates_chips_with_more_indicator(self):
-        # When a day in month view has > 3 chips, chips from the 4th onwards
-        # get .pkg-extra (hidden on desktop) and a "+N más" button is shown.
-        today = timezone.localdate()
-        point = self._point("Fnac", PickupPoint.Kind.ALT_STORE)
-        for i in range(5):
-            Package.objects.create(
-                pickup_point=point, state=Package.State.IN_TRANSIT,
-                estimated_arrival=today, description=f"Producto {i}",
-            )
-        html = self.client.get(
-            reverse("home") + "?view=month", HTTP_HX_REQUEST="true"
-        ).content.decode()
-        self.assertIn("+2 más", html)
-        self.assertIn('class="pkg pkg-more"', html)
-        self.assertIn("pkg-extra", html.split("</style>")[1])
-
-    def test_month_view_no_overflow_under_limit(self):
-        # When a day in month view has <= 3 chips, no "+N más" button is shown.
-        today = timezone.localdate()
-        point = self._point("Fnac", PickupPoint.Kind.ALT_STORE)
-        for i in range(3):
-            Package.objects.create(
-                pickup_point=point, state=Package.State.IN_TRANSIT,
-                estimated_arrival=today, description=f"Producto {i}",
-            )
-        html = self.client.get(
-            reverse("home") + "?view=month", HTTP_HX_REQUEST="true"
-        ).content.decode()
-        self.assertNotIn('class="pkg pkg-more"', html)
-        self.assertNotIn("pkg-extra", html.split("</style>")[1])
 
     def test_fortnight_view_truncates_chips_with_more_indicator(self):
         # When a day in fortnight view has > 8 chips, chips from the 8th onwards

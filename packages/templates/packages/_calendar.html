@@ -33,7 +33,7 @@ chip behind the open card stops lying.{% endcomment %}
       grid-template-columns: 1fr auto;
       grid-template-areas:
         "title nav"
-        "views legend";
+        "tools legend";
       align-items: center;
       gap: .35rem .65rem;
       padding: .4rem .9rem .55rem;
@@ -73,42 +73,12 @@ chip behind the open card stops lying.{% endcomment %}
     }
     .cal-nav button:active { transform: scale(.94); }
 
-    .cal-views-group {
-      grid-area: views;
+    .cal-tools {
+      grid-area: tools;
       display: inline-flex;
       align-items: center;
       gap: .35rem;
     }
-    .cal-views {
-      display: inline-flex;
-      align-items: center;
-      padding: .2rem;
-      border-radius: 999px;
-      background: var(--border);
-      width: fit-content;
-      min-width: 10.5rem;
-      box-shadow: inset 0 1px 2px rgba(0, 0, 0, .05);
-    }
-    .cal-views button {
-      flex: 1;
-      padding: .32rem .85rem;
-      border-radius: 999px;
-      font-size: .82rem;
-      font-weight: 600;
-      color: var(--muted);
-      text-align: center;
-      white-space: nowrap;
-      transition: background .15s ease, color .15s ease, box-shadow .15s ease;
-    }
-    .cal-views button.active {
-      background: var(--card);
-      color: var(--fg);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .06);
-    }
-    .cal-views button:not(.active):hover {
-      color: var(--fg);
-    }
-
     .cal-stats-btn {
       display: grid;
       place-items: center;
@@ -601,8 +571,6 @@ chip behind the open card stops lying.{% endcomment %}
     }
     .day-list .pkg:active { transform: scale(.98); }
     .day-empty { color: var(--muted); font-size: .85rem; }
-    @keyframes dot-pop { from { opacity: 0; transform: scale(.2); } }
-
     /* ---- swap animations ---- */
     .cal.slide-next .cal-grid { animation: cal-slide-next .3s cubic-bezier(.22, .9, .35, 1); }
     .cal.slide-prev .cal-grid { animation: cal-slide-prev .3s cubic-bezier(.22, .9, .35, 1); }
@@ -624,7 +592,7 @@ chip behind the open card stops lying.{% endcomment %}
     }
     @media (prefers-reduced-motion: reduce) {
       .cal .cal-grid, .cal .cal-title, .cal .day, .cal .pkg,
-      .day-list .pkg, .cal .pkg.is-last_mile, .view-month .day .pkg.is-last_mile,
+      .day-list .pkg, .cal .pkg.is-last_mile,
       .cal-stats-btn.htmx-request { animation: none !important; }
     }
 
@@ -634,71 +602,9 @@ chip behind the open card stops lying.{% endcomment %}
       .cal-head, .cal-grid { grid-template-columns: repeat(7, 1fr); }
       .cal-head span:first-child, .cal-grid .wk { display: none; }
 
-      /* On phones, all chips show (dots in month overview, full items in fortnight agenda) */
+      /* On phones, all chips show in the fortnight agenda. */
       .cal .day .pkg.pkg-more { display: none !important; }
-      .view-month .day .pkg.pkg-extra { display: inline-block; }
       .view-fortnight .day .pkg.pkg-extra { display: block; }
-
-      /* Month = overview: dots instead of words (hollow = on the way,
-         filled = at the point, red = hurry, faint = done). The day modal
-         does the reading, so the dots take no taps themselves. */
-      .view-month .cal-grid { grid-auto-rows: minmax(4.2rem, 1fr); }
-      .view-month .day .chips {
-        align-self: center;
-        flex-direction: row;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: .3rem;
-        padding: .35rem .2rem 0;
-      }
-      .view-month .day .pkg {
-        width: .55rem;
-        height: .55rem;
-        margin: 0;
-        padding: 0;
-        border: none;
-        border-radius: 50%;
-        font-size: 0;
-        background: currentColor;
-        pointer-events: none;
-        animation: dot-pop .28s cubic-bezier(.3, 1.6, .5, 1) both;
-      }
-      .view-month .day .pkg::before { content: none; }
-      .view-month .day .pkg:nth-child(2) { animation-delay: 40ms; }
-      .view-month .day .pkg:nth-child(3) { animation-delay: 80ms; }
-      .view-month .day .pkg:nth-child(4) { animation-delay: 120ms; }
-      .view-month .day .pkg:nth-child(n+5) { animation-delay: 160ms; }
-      .view-month .day .pkg.is-ordered,
-      .view-month .day .pkg.is-estimated {
-        background: transparent;
-        border: 2px solid currentColor;
-      }
-      .view-month .day .pkg.is-last_mile {
-        background: currentColor;
-        box-shadow: 0 0 5px currentColor;
-        animation: dot-blink 1.2s ease-in-out infinite;
-      }
-      @keyframes dot-blink {
-        0%, 100% { opacity: 1; transform: scale(1.15); }
-        50%      { opacity: .2; transform: scale(.7); }
-      }
-      .view-month .day .pkg.is-waiting.src-amazon { background: var(--amazon); }
-      .view-month .day .pkg.is-waiting.src-store { background: var(--store); }
-      .view-month .day .pkg.is-waiting.src-pepe { background: var(--pepe); }
-      .view-month .day .pkg.is-deadline,
-      .view-month .day .pkg.is-leaves,
-      .view-month .day .pkg.is-action_needed { background: var(--danger); border: none; }
-      /* Forecasted deadline/leaves: same hollow-dot grammar as is-estimated
-         (uncertain), tinted red instead of the source color (it's a warning). */
-      .view-month .day .pkg.is-deadline_estimated,
-      .view-month .day .pkg.is-leaves_estimated {
-        background: transparent;
-        border: 2px solid var(--danger);
-      }
-      .view-month .day .pkg.is-picked,
-      .view-month .day .pkg.is-delivered { background: var(--muted); opacity: .45; }
-      .view-month .day .pkg.is-cancelled { background: var(--danger); opacity: .45; }
-      .view-month .day .pkg.is-returned { background: var(--accent); opacity: .45; }
 
       /* Fortnight = the reading view: days stack into an agenda,
          chips get the full width and a finger-sized hit area. */
@@ -771,16 +677,9 @@ chip behind the open card stops lying.{% endcomment %}
       .cal-title {
         font-size: 1.45rem;
       }
-      .cal-views-group {
+      .cal-tools {
         flex: 0 0 auto;
         margin-right: auto;
-      }
-      .cal-views {
-        min-width: 12.5rem;
-      }
-      .cal-views button {
-        padding: .35rem 1rem;
-        font-size: .82rem;
       }
       .cal-legend {
         font-size: .68rem;
@@ -817,18 +716,9 @@ chip behind the open card stops lying.{% endcomment %}
   {% endif %}
   <div class="cal-toolbar">
     <h1 class="cal-title">
-      {% if view == "month" %}
-        {{ month|date:"F"|capfirst }} <span class="year">{{ month|date:"Y" }}</span>
-      {% else %}
-        {{ range_start|date:"j b" }} – {{ range_end|date:"j b" }} <span class="year">{{ range_end|date:"Y" }}</span>
-      {% endif %}
+      {{ range_start|date:"j b" }} – {{ range_end|date:"j b" }} <span class="year">{{ range_end|date:"Y" }}</span>
     </h1>
-    <div class="cal-views-group">
-      <nav class="cal-views" aria-label="Vista del calendario">
-        {% for v, label, link in nav.views %}
-          <button class="{% if v == view %}active{% endif %}" hx-get="{{ link.get }}" hx-push-url="{{ link.push }}">{{ label }}</button>
-        {% endfor %}
-      </nav>
+    <div class="cal-tools">
       <button type="button" class="cal-stats-btn" hx-get="{% url 'stats_modal' %}" hx-target="#modal" hx-swap="innerHTML" hx-disabled-elt="this" title="Estadísticas de envíos" aria-label="Estadísticas">📊</button>
     </div>
     <div class="cal-legend">
@@ -865,17 +755,11 @@ chip behind the open card stops lying.{% endcomment %}
           {% if day.chips %}
             <div class="chips">
               {% for c in day.chips %}
-                <button class="pkg src-{{ c.source }} is-{{ c.kind }}{% if c.closed %} pkg-closed{% endif %}{% if view == 'month' and forloop.counter > 3 and day.chips|length > 3 %} pkg-extra{% elif view == 'fortnight' and forloop.counter > 7 and day.chips|length > 8 %} pkg-extra{% endif %}" title="{{ c.tag }}{% if c.note %} ({{ c.note }}){% endif %} · {{ c.label }}"
+                <button class="pkg src-{{ c.source }} is-{{ c.kind }}{% if c.closed %} pkg-closed{% endif %}{% if forloop.counter > 7 and day.chips|length > 8 %} pkg-extra{% endif %}" title="{{ c.tag }}{% if c.note %} ({{ c.note }}){% endif %} · {{ c.label }}"
                         hx-get="{{ c.detail_url }}" hx-trigger="click consume"
                         hx-target="#modal" hx-swap="innerHTML"><b>{{ c.tag }}{% if c.note %} ({{ c.note }}){% endif %}</b> · {{ c.label }}</button>
               {% endfor %}
-              {% if view == "month" and day.chips|length > 3 %}
-                <button type="button" class="pkg pkg-more"
-                        title="Ver los {{ day.chips|length }} paquetes de este día"
-                        hx-get="{% url 'day_detail' day.date|date:'Y-m-d' %}"
-                        hx-trigger="click consume"
-                        hx-target="#modal" hx-swap="innerHTML">+{{ day.chips|length|add:"-3" }} más</button>
-              {% elif view == "fortnight" and day.chips|length > 8 %}
+              {% if day.chips|length > 8 %}
                 <button type="button" class="pkg pkg-more"
                         title="Ver los {{ day.chips|length }} paquetes de este día"
                         hx-get="{% url 'day_detail' day.date|date:'Y-m-d' %}"

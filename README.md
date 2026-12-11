@@ -77,11 +77,12 @@ agents write most of the implementation, working from those decisions and the ru
 ## Versioning
 
 The version shows next to the brand and in a status bar at the foot of the screen
-(`Versión 1.9 · diciembre de 2026 · 07bdc5b`); hovering it shows the full commit hash and time.
+(`Versión 1.10 · diciembre de 2026 · 07bdc5b`); hovering it shows the full commit hash and time.
 The hash changes on every deploy, so the bar tells whether a change with no visible trace is live.
 
 | Version | Date           | Highlights                                                                       |
 | ------- | -------------- | -------------------------------------------------------------------------------- |
+| 1.10    | Dec 2026       | Removed month calendar view; fortnight is now the default                        |
 | 1.9     | Dec 2026       | Automatic inbox sweep on app load, dismissable unparsed emails, version stamp    |
 | 1.8     | Nov 2026       | Correos Express, tracking by item id, new "review published" email template      |
 | 1.7     | Oct–Nov 2026   | Multi-item orders split per item, cancelled and returned packages                |
