@@ -4418,6 +4418,10 @@ class StatsTests(TestCase):
         self.assertIn(b'class="cal-stats-btn"', response.content)
         self.assertIn(b'hx-disabled-elt="this"', response.content)
         self.assertIn(reverse("stats_modal").encode(), response.content)
+        self.assertIn(b'id="stats-prefetch"', response.content)
+        self.assertIn(b'hx-trigger="load"', response.content)
+        self.assertIn(b'hx-target="this"', response.content)
+        self.assertIn(b'hx-swap="innerHTML"', response.content)
 
     def test_stats_modal_empty_database(self):
         response = self.client.get(reverse("stats_modal"))

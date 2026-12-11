@@ -5,6 +5,8 @@ refetches itself in place — same view, same anchor, no URL change — so the
 chip behind the open card stops lying.{% endcomment %}
 <section id="app-view" class="cal {{ anim }} view-{{ view }}" hx-target="#app-view" hx-swap="outerHTML"
          hx-get="{{ nav.current.get }}" hx-trigger="package-updated from:body">
+  <div id="stats-prefetch" hidden hx-get="{% url 'stats_modal' %}" hx-trigger="load"
+       hx-target="this" hx-swap="innerHTML"></div>
   {% comment %}Styles travel with the fragment (not the full-page template's
   head) so they're present whether this section was rendered on a full load
   or swapped in from the reviews page.{% endcomment %}
@@ -719,7 +721,17 @@ chip behind the open card stops lying.{% endcomment %}
       {{ range_start|date:"j b" }} – {{ range_end|date:"j b" }} <span class="year">{{ range_end|date:"Y" }}</span>
     </h1>
     <div class="cal-tools">
-      <button type="button" class="cal-stats-btn" hx-get="{% url 'stats_modal' %}" hx-target="#modal" hx-swap="innerHTML" hx-disabled-elt="this" title="Estadísticas de envíos" aria-label="Estadísticas">📊</button>
+      <button type="button" class="cal-stats-btn"
+              hx-get="{% url 'stats_modal' %}"
+              hx-trigger="click[!document.querySelector('#stats-prefetch').innerHTML.trim()]"
+              hx-target="#modal" hx-swap="innerHTML" hx-disabled-elt="this"
+              onclick="const cached = document.querySelector('#stats-prefetch').innerHTML;
+                       if (cached.trim()) {
+                         const modal = document.querySelector('#modal');
+                         modal.innerHTML = cached;
+                         document.body.classList.add('modal-open');
+                       }"
+              title="Estadísticas de envíos" aria-label="Estadísticas">📊</button>
     </div>
     <div class="cal-legend">
       <span class="lg"><i class="sw dot amazon"></i>Amazon</span>
