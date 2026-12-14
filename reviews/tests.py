@@ -1002,6 +1002,7 @@ class ReviewMarkPublishedTests(TestCase):
         self.assertEqual(another.status, Review.Status.APPROVED)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["HX-Trigger"], "package-updated")
+        self.assertIn(b"closeModal", response.content)
         self.assertEqual(Review.objects.written().count(), 2)
         calendar = self.client.get(reverse("home"), HTTP_HX_REQUEST="true").content.decode()
         self.assertNotIn("Producto retirado de Amazon", calendar)
@@ -1012,8 +1013,12 @@ class ReviewMarkPublishedTests(TestCase):
         self.review.save()
         self.assertEqual(self.client.post(self.url).status_code, 404)
 
-    def test_action_requires_post(self):
-        self.assertEqual(self.client.get(self.url).status_code, 405)
+    def test_it_asks_in_the_app_modal_before_doing_it(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, "¿Marcar como publicada?")
+        self.assertContains(response, "Cancelar")
+        self.review.refresh_from_db()
+        self.assertEqual(self.review.status, Review.Status.APPROVED)  # GET changes nothing
 
 
 class ReviewDeleteTests(TestCase):

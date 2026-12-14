@@ -1,0 +1,28 @@
+{% comment %}Confirmation step for the calendar alert's "marcar como publicada": Amazon's
+confirmation email never came (e.g. the listing was removed), so the user closes the
+review by hand. No ‹ button: it opens from the alert, not from the review card.{% endcomment %}
+<div class="modal-back" onclick="if (event.target === this) closeModal(this)">
+  <div class="modal-card">
+    <button type="button" class="modal-x" aria-label="Cerrar"
+            onclick="closeModal(this)">×</button>
+    <div class="modal-head">
+      {% if review.package.image_url %}
+        <img class="modal-thumb" src="{{ review.package.image_url }}" alt="" onclick="this.classList.toggle('expanded')">
+      {% endif %}
+      <h2>¿Marcar como publicada?</h2>
+    </div>
+    <p class="confirm-item">{{ review.product_title|default:"Producto desconocido" }}</p>
+    <p class="modal-note">
+      Amazon no ha enviado el email de confirmación. Se guardará como <b>publicada</b>
+      de todos modos y el aviso desaparecerá.
+    </p>
+    <form hx-post="{% url 'review_mark_published' review.pk %}"
+          hx-target="#modal" hx-swap="innerHTML">
+      {% csrf_token %}
+      <div class="confirm-actions">
+        <button type="button" class="btn-ghost" onclick="closeModal(this)">Cancelar</button>
+        <button type="submit" class="btn-go">Sí, marcar como publicada</button>
+      </div>
+    </form>
+  </div>
+</div>

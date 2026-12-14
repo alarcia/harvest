@@ -3751,7 +3751,11 @@ class CalendarViewTests(TestCase):
         self.assertIn("reseña enviada hace 8 días", html)
         self.assertIn("email de confirmación suele llegar en 2 o 3 días", html)
         self.assertIn("Marcar como publicada", html)
-        self.assertIn("hx-confirm=", html)
+        # The app's own confirmation modal, never the browser's confirm().
+        self.assertIn(
+            f'hx-get="{reverse("review_mark_published", args=[review.pk])}"', html,
+        )
+        self.assertNotIn("hx-confirm", html)
         self.assertNotIn(
             f'hx-get="{reverse("review_detail", args=[review.pk])}"', html,
         )

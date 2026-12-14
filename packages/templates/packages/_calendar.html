@@ -737,11 +737,9 @@ chip behind the open card stops lying.{% endcomment %}
                 <span>«{{ r.product_title|truncatechars:60 }}» · reseña enviada hace {{ r.days_since_approval }} día{{ r.days_since_approval|pluralize:"s" }}</span>
               </summary>
             </details>
-            <form hx-post="{% url 'review_mark_published' r.pk %}" hx-target="#app-view" hx-swap="none"
-                  hx-confirm="Amazon no ha enviado el email de confirmación. ¿Marcar esta reseña como Publicada en Harvest de todos modos? El aviso desaparecerá.">
-              {% csrf_token %}
-              <button type="submit" class="alert-dismiss">Marcar como publicada</button>
-            </form>
+            <button type="button" class="alert-dismiss"
+                    hx-get="{% url 'review_mark_published' r.pk %}"
+                    hx-target="#modal" hx-swap="innerHTML">Marcar como publicada</button>
           </div>
         {% endfor %}
       {% endif %}
