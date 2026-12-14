@@ -1901,6 +1901,19 @@ class IngestTests(TestCase):
         self.assertEqual(approved.title, "Mi propio título")  # never overwritten
         self.assertEqual(pending.status, Review.Status.PENDING)  # untouched
 
+    def test_late_review_email_matches_manually_published_row(self):
+        review = Review.objects.create(
+            product_title="Cargador Inalámbrico (mío)", asin="B0GXK1FPTY",
+            status=Review.Status.PUBLISHED, approved_on=date(2026, 11, 20),
+        )
+        process_message(
+            fixture("010-fwd-gracias-por-su-resena-de-cargador-inalambrico-mag-en-ama.eml")
+        )
+        self.assertEqual(Review.objects.count(), 1)
+        review.refresh_from_db()
+        self.assertEqual(review.review_id, "R1IUNF3PY66WHI")
+        self.assertIsNotNone(review.published_on)
+
     def test_review_published_closes_a_draft_keeping_the_users_own_text(self):
         # The point of writing the draft in Harvest: when the confirmation
         # email lands, the corpus gets the whole review the user wrote, not
@@ -3726,16 +3739,22 @@ class CalendarViewTests(TestCase):
     def test_calendar_banner_shows_stuck_approved_reviews(self):
         # A review approved > 7 days ago surfaces in the calendar's parse-alert banner.
         today = timezone.localdate()
-        Review.objects.create(
+        review = Review.objects.create(
             product_title="Zapatillas Deportivas Retro",
             status=Review.Status.APPROVED,
             approved_on=today - timedelta(days=8),
         )
         html = self.client.get(reverse("home"), HTTP_HX_REQUEST="true").content.decode()
         self.assertIn('<div class="parse-alert"', html)
-        self.assertIn("Reseña pendiente de publicación en Amazon", html)
+        self.assertIn("Necesita revisión: falta el email de confirmación de Amazon", html)
         self.assertIn("Zapatillas Deportivas Retro", html)
-        self.assertIn("Aprobada hace 8 días", html)
+        self.assertIn("reseña enviada hace 8 días", html)
+        self.assertIn("email de confirmación suele llegar en 2 o 3 días", html)
+        self.assertIn("Marcar como publicada", html)
+        self.assertIn("hx-confirm=", html)
+        self.assertNotIn(
+            f'hx-get="{reverse("review_detail", args=[review.pk])}"', html,
+        )
 
     def test_calendar_banner_clears_when_review_is_published(self):
         today = timezone.localdate()

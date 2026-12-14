@@ -976,6 +976,46 @@ class ReviewApproveTests(TestCase):
         self.assertEqual(self.client.post(self.url).status_code, 404)
 
 
+class ReviewMarkPublishedTests(TestCase):
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.review = Review.objects.create(
+            product_title="Producto retirado de Amazon",
+            status=Review.Status.APPROVED,
+            approved_on=self.today - timedelta(days=8),
+        )
+        self.url = reverse("review_mark_published", args=[self.review.pk])
+
+    def test_confirmed_action_marks_only_that_review_published(self):
+        another = Review.objects.create(
+            product_title="Otro producto",
+            status=Review.Status.APPROVED,
+            approved_on=self.today - timedelta(days=8),
+        )
+
+        response = self.client.post(self.url, HTTP_HX_REQUEST="true")
+
+        self.review.refresh_from_db()
+        another.refresh_from_db()
+        self.assertEqual(self.review.status, Review.Status.PUBLISHED)
+        self.assertIsNone(self.review.published_on)
+        self.assertEqual(another.status, Review.Status.APPROVED)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["HX-Trigger"], "package-updated")
+        self.assertEqual(Review.objects.written().count(), 2)
+        calendar = self.client.get(reverse("home"), HTTP_HX_REQUEST="true").content.decode()
+        self.assertNotIn("Producto retirado de Amazon", calendar)
+        self.assertIn("Otro producto", calendar)
+
+    def test_only_approved_reviews_can_be_marked_published(self):
+        self.review.status = Review.Status.PENDING
+        self.review.save()
+        self.assertEqual(self.client.post(self.url).status_code, 404)
+
+    def test_action_requires_post(self):
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+
+
 class ReviewDeleteTests(TestCase):
     def setUp(self):
         self.non_vine_pkg = _package(ordered_on=timezone.localdate(), is_vine=False, description="Cables Tesla")

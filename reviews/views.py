@@ -7,6 +7,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from packages.models import Package
 from packages.views import wants_fragment
@@ -593,6 +594,25 @@ def review_approve(request, pk):
         return response
 
     return render(request, "reviews/_review_approve.html", {"review": review})
+
+
+@require_POST
+def review_mark_published(request, pk):
+    """Manually close an approved review's missing-confirmation alert.
+
+    The user has already said it was submitted; this records that they want
+    Harvest to treat it as published even though Amazon's email never arrived.
+    Keep `published_on` empty: without the email, there is no confirmation date.
+    """
+    review = get_object_or_404(Review, pk=pk, status=Review.Status.APPROVED)
+    review.status = Review.Status.PUBLISHED
+    review.save(update_fields=["status", "updated_at"])
+
+    if request.headers.get("HX-Request") == "true":
+        response = HttpResponse(status=200)
+        response["HX-Trigger"] = "package-updated"
+        return response
+    return redirect("home")
 
 
 def review_delete(request, pk):

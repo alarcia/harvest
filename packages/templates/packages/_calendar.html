@@ -358,7 +358,7 @@ chip behind the open card stops lying.{% endcomment %}
       border-color: var(--muted);
     }
 
-    /* ---- parse-failure banner: an email the parser choked on or stuck review ---- */
+    /* ---- Calendar alerts: unparsed emails and unconfirmed reviews ---- */
     .parse-alert {
       display: flex;
       flex-direction: column;
@@ -375,15 +375,42 @@ chip behind the open card stops lying.{% endcomment %}
     .parse-alert b:not(:first-child) {
       margin-top: .35rem;
     }
-    .parse-alert .alert-link {
-      all: unset;
-      cursor: pointer;
-      text-decoration: underline;
-      font-weight: 600;
-      color: inherit;
+    .parse-alert .review-alert-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: .25rem .55rem;
     }
-    .parse-alert .alert-link:hover {
-      opacity: .8;
+    .parse-alert .review-alert-info summary {
+      border-radius: .2rem;
+      cursor: help;
+    }
+    .parse-alert .review-alert-info summary span {
+      text-decoration: underline dotted;
+      text-underline-offset: .15em;
+    }
+    .parse-alert .review-alert-info summary:hover,
+    .parse-alert .review-alert-info summary:focus {
+      background: color-mix(in srgb, currentColor 10%, transparent);
+      outline: none;
+    }
+    /* Touch screens have no hover: a tap opens the details and shows the title inline */
+    .parse-alert .review-alert-info[open] summary::after {
+      content: attr(title);
+      display: block;
+    }
+    .parse-alert .alert-dismiss {
+      all: unset;
+      border: 1px solid currentColor;
+      border-radius: .3rem;
+      cursor: pointer;
+      font-weight: 700;
+      padding: .08rem .35rem;
+    }
+    .parse-alert .alert-dismiss:hover,
+    .parse-alert .alert-dismiss:focus-visible {
+      background: color-mix(in srgb, currentColor 12%, transparent);
+      text-decoration: underline;
     }
 
     /* Consolidated-pickup card: everything that came home on one day. */
@@ -693,7 +720,7 @@ chip behind the open card stops lying.{% endcomment %}
     }
   </style>
   {% if parse_failures or stuck_reviews %}
-    {% comment %}An email the parser didn't understand, or an approved review stuck awaiting Amazon publication{% endcomment %}
+    {% comment %}An email the parser didn't understand, or an approved review without Amazon's confirmation email{% endcomment %}
     <div class="parse-alert" role="alert">
       {% if parse_failures %}
         <b>⚠ Correos sin procesar</b>
@@ -702,16 +729,20 @@ chip behind the open card stops lying.{% endcomment %}
         {% endfor %}
       {% endif %}
       {% if stuck_reviews %}
-        <b>⚠ Reseña{{ stuck_reviews|length|pluralize:"s" }} pendiente{{ stuck_reviews|length|pluralize:"s" }} de publicación en Amazon</b>
+        <b>⚠ Necesita revisión: falta el email de confirmación de Amazon</b>
         {% for r in stuck_reviews %}
-          <span>
-            <button type="button" class="alert-link"
-                    hx-get="{% url 'review_detail' r.pk %}"
-                    hx-target="#modal" hx-swap="innerHTML">
-              «{{ r.product_title|truncatechars:60 }}»
-            </button>
-            · Aprobada hace {{ r.days_since_approval }} día{{ r.days_since_approval|pluralize:"s" }} ({{ r.approved_on|default:r.created_at.date|date:"j b" }})
-          </span>
+          <div class="review-alert-row">
+            <details class="review-alert-info">
+              <summary title="El {{ r.approved_on|default:r.created_at.date|date:'j \d\e F' }} marcaste esta reseña como enviada a Amazon. El email de confirmación suele llegar en 2 o 3 días, pero aún no ha llegado. Comprueba si hay algún problema.">
+                <span>«{{ r.product_title|truncatechars:60 }}» · reseña enviada hace {{ r.days_since_approval }} día{{ r.days_since_approval|pluralize:"s" }}</span>
+              </summary>
+            </details>
+            <form hx-post="{% url 'review_mark_published' r.pk %}" hx-target="#app-view" hx-swap="none"
+                  hx-confirm="Amazon no ha enviado el email de confirmación. ¿Marcar esta reseña como Publicada en Harvest de todos modos? El aviso desaparecerá.">
+              {% csrf_token %}
+              <button type="submit" class="alert-dismiss">Marcar como publicada</button>
+            </form>
+          </div>
         {% endfor %}
       {% endif %}
     </div>

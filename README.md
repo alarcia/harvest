@@ -55,6 +55,21 @@ backlog with its due date and a suggested draft, rewritten and published by hand
 - **Manual entry**: the + button adds a parcel no email announces; the Django admin repairs
   data and holds the personal settings (addresses, amounts), keeping them out of the code.
 
+## Calendar alerts
+
+The calendar can show two alerts:
+
+- **Unparsed email**: Harvest received an email it could not understand. The alert shows its
+  subject and the parsing error so the message can be investigated; Harvest retries it on the
+  next mailbox sweep.
+- **Review confirmation missing**: a review marked as approved has not been matched to Amazon's
+  confirmation email after 7 days. Amazon usually sends that email within a few days. This alert
+  means the confirmation is missing, not necessarily that the review was never submitted. Reviews
+  marked as approved already count as written in the Vine cycle metrics. Check the mailbox and the
+  review's status on Amazon. If you know you completed it on time but Amazon will never send the
+  confirmation (for example, because the listing was removed), press **«Marcar como publicada»** and
+  confirm. Harvest marks that review as published without recording an Amazon confirmation date.
+
 ## Stack
 
 - **Django + SQLite**: server-rendered templates with HTMX swaps, so no JavaScript build step.

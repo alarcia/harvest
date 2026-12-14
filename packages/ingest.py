@@ -404,12 +404,14 @@ def _best_review_match(rows):
 def _apply_review_published(parsed, sent_on):
     """The absolute end of the review chapter, whatever happened before in
     Harvest — or nothing at all: a review written straight on Amazon closes
-    the same way. Matching: ASIN first (any non-published status; prefer
-    `approved` — the user's own pasted-in text beats a fresh row), falling
-    back to the full item title against `product_title` (exact or a prefix
-    either way, since a title stored before this parser could be shorter).
-    No match ⇒ the chapter still closes: a fresh `published` row is created
-    directly from the email, package linked by ASIN if one is known.
+    the same way. Matching: ASIN first (any status not yet confirmed by
+    email; prefer `approved` — the user's own pasted-in text beats a fresh
+    row), falling back to the full item title against `product_title` (exact
+    or a prefix either way, since a title stored before this parser could be
+    shorter). A row manually marked published has no `published_on`, so a
+    late email can still match and fill in its confirmation details. No match
+    ⇒ the chapter still closes: a fresh `published` row is created directly
+    from the email, package linked by ASIN if one is known.
 
     Idempotent by `review_id` — Amazon's own globally-unique id for one
     review — so a replayed email (the R1 backfill, or a stray re-forward)
@@ -420,12 +422,14 @@ def _apply_review_published(parsed, sent_on):
     review = None
     if parsed.asin:
         candidates = Review.objects.filter(asin=parsed.asin).exclude(
-            status=Review.Status.PUBLISHED)
+            status=Review.Status.PUBLISHED, published_on__isnull=False)
         review = _best_review_match(candidates)
     if review is None and parsed.item_title:
         title = parsed.item_title
         matches = [
-            r for r in Review.objects.exclude(status=Review.Status.PUBLISHED)
+            r for r in Review.objects.exclude(
+                status=Review.Status.PUBLISHED, published_on__isnull=False,
+            )
             if r.product_title and (r.product_title == title
                                      or title.startswith(r.product_title)
                                      or r.product_title.startswith(title))
