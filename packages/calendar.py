@@ -569,31 +569,22 @@ def day_chips(chips, day):
 _day_chips = day_chips
 
 
-def day_pickup_summary(chips):
-    """Summarize points to visit for packages awaiting pickup on a day.
-
-    Returns a list of dicts:
-    [{'name': 'Morera', 'count': 4, 'product_count': 6, 'has_groups': True, 'source': 'amazon', ...}, ...]
-    where 'count' is the number of physical packages to collect, and 'product_count' is the total items.
-    ordered by count descending, then point name.
-    Ignores home deliveries (no trip needed) and packages not awaiting pickup.
-    """
+def _point_summary(chips):
     by_point = {}
     for c in chips:
-        if c.get("kind") in AWAITING_PICKUP_KINDS and c.get("point_kind") != PickupPoint.Kind.HOME:
-            pid = c["point_id"]
-            if pid not in by_point:
-                by_point[pid] = {
-                    "name": c.get("point_name", ""),
-                    "package_keys": set(),
-                    "product_count": 0,
-                    "source": c.get("source", "amazon"),
-                    "maps_url": c.get("point_maps_url", ""),
-                }
-            code = (c.get("pickup_code") or "").strip()
-            pkg_key = f"code:{code}" if code else f"pkg:{c.get('pkg_id', id(c))}"
-            by_point[pid]["package_keys"].add(pkg_key)
-            by_point[pid]["product_count"] += 1
+        pid = c["point_id"]
+        if pid not in by_point:
+            by_point[pid] = {
+                "name": c.get("point_name", ""),
+                "package_keys": set(),
+                "product_count": 0,
+                "source": c.get("source", "amazon"),
+                "maps_url": c.get("point_maps_url", ""),
+            }
+        code = (c.get("pickup_code") or "").strip()
+        pkg_key = f"code:{code}" if code else f"pkg:{c.get('pkg_id', id(c))}"
+        by_point[pid]["package_keys"].add(pkg_key)
+        by_point[pid]["product_count"] += 1
 
     summary = []
     for data in by_point.values():
@@ -611,7 +602,35 @@ def day_pickup_summary(chips):
     return summary
 
 
+def day_pickup_summary(chips):
+    """Summarize points to visit for packages awaiting pickup on a day.
+
+    Counts physical packages and products, grouping items that share a pickup
+    code. Ignores home deliveries and packages not awaiting pickup.
+    """
+    pickups = (
+        c for c in chips
+        if (c.get("kind") in AWAITING_PICKUP_KINDS
+            and c.get("point_kind") != PickupPoint.Kind.HOME)
+    )
+    return _point_summary(pickups)
+
+
 _day_pickup_summary = day_pickup_summary
+
+
+def day_estimate_summary(chips):
+    """Summarize estimated arrivals by pickup point for a day.
+
+    Uses only effective estimated-arrival chips, excluding home deliveries
+    and deadline/departure forecasts.
+    """
+    estimates = [
+        c for c in chips
+        if (c.get("kind") == "estimated"
+            and c.get("point_kind") != PickupPoint.Kind.HOME)
+    ]
+    return _point_summary(estimates)
 
 
 def group_day_chips(chips):

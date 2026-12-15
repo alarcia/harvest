@@ -137,6 +137,7 @@ def day_detail(request, day):
         "day": the_day,
         "chips": chips,
         "chip_entries": calendar.group_day_chips(chips),
+        "estimate_summary": calendar.day_estimate_summary(raw_chips),
         "pickup_summary": calendar.day_pickup_summary(raw_chips),
     })
 

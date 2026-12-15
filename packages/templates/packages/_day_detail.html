@@ -9,14 +9,28 @@ back.{% endcomment %}
     <div class="modal-head">
       <h2 class="day-title">{{ day|date:"l j"|capfirst }} de {{ day|date:"F" }}</h2>
     </div>
-    {% if pickup_summary %}
-      <div class="day-pickup-summary">
-        <span class="summary-label">Por recoger:</span>
-        {% for item in pickup_summary %}
-          <span class="summary-item src-{{ item.source }}">
-            <b>{{ item.count }}</b> {% if item.has_groups %}<span class="summary-prod-note">({{ item.product_count }} productos)</span> {% endif %}{% if item.maps_url %}<a href="{{ item.maps_url }}" target="_blank" rel="noopener" class="pickup-point-link" title="Ver en Google Maps">{{ item.name }} ↗</a>{% else %}{{ item.name }}{% endif %}
-          </span>{% if not forloop.last %}<span class="summary-sep">·</span>{% endif %}
-        {% endfor %}
+    {% if estimate_summary or pickup_summary %}
+      <div class="day-summary">
+        {% if estimate_summary %}
+          <div class="day-summary-line day-estimate-summary">
+            <span class="summary-label">Estimados:</span>
+            {% for item in estimate_summary %}
+              <span class="summary-item src-{{ item.source }}">
+                <b>{{ item.count }}</b> {% if item.has_groups %}<span class="summary-prod-note">({{ item.product_count }} productos)</span> {% endif %}{% if item.maps_url %}<a href="{{ item.maps_url }}" target="_blank" rel="noopener" class="pickup-point-link" title="Ver en Google Maps">{{ item.name }} ↗</a>{% else %}{{ item.name }}{% endif %}
+              </span>{% if not forloop.last %}<span class="summary-sep">·</span>{% endif %}
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% if pickup_summary %}
+          <div class="day-summary-line day-pickup-summary">
+            <span class="summary-label">Por recoger:</span>
+            {% for item in pickup_summary %}
+              <span class="summary-item src-{{ item.source }}">
+                <b>{{ item.count }}</b> {% if item.has_groups %}<span class="summary-prod-note">({{ item.product_count }} productos)</span> {% endif %}{% if item.maps_url %}<a href="{{ item.maps_url }}" target="_blank" rel="noopener" class="pickup-point-link" title="Ver en Google Maps">{{ item.name }} ↗</a>{% else %}{{ item.name }}{% endif %}
+              </span>{% if not forloop.last %}<span class="summary-sep">·</span>{% endif %}
+            {% endfor %}
+          </div>
+        {% endif %}
       </div>
     {% endif %}
     <ul class="day-list">

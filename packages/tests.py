@@ -3892,6 +3892,60 @@ class CalendarViewTests(TestCase):
         self.assertIn("2</b> Les Mesures", html)
         self.assertIn("1</b> Pepe y Dalda", html)
 
+    def test_day_detail_summary_keeps_pending_pickups_out_of_estimates(self):
+        today = timezone.localdate()
+        counter = self._point("Amazon Counter - Les Mesures",
+                              PickupPoint.Kind.AMAZON_COUNTER,
+                              display_name="Les Mesures")
+        pepe = self._point("Pepe y Dalda", PickupPoint.Kind.PEPE_Y_DALDA)
+        home = self._point("Casa", PickupPoint.Kind.HOME)
+
+        # Two forecast products share one physical package; an already
+        # arrived package remains only in the pickup summary. Deadline and
+        # departure chips on the same day are not estimate-summary entries.
+        Package.objects.create(pickup_point=counter, state=Package.State.IN_TRANSIT,
+                               description="Filtro A", estimated_arrival=today,
+                               pickup_code="897406")
+        Package.objects.create(pickup_point=counter, state=Package.State.IN_TRANSIT,
+                               description="Filtro B", estimated_arrival=today,
+                               pickup_code="897406")
+        self._awaiting(counter, "Último día", deadline=today + timedelta(days=1))
+        self._awaiting(counter, "Se va", deadline=today)
+        Package.objects.create(pickup_point=pepe, state=Package.State.AWAITING_PICKUP,
+                               description="Libro", actual_arrival=today)
+
+        # Home arrivals are outside the pickup-point summary.
+        Package.objects.create(pickup_point=home, state=Package.State.IN_TRANSIT,
+                               description="Casa prevista", estimated_arrival=today)
+        self._delivered(home, "Casa entregada", today)
+
+        html = self.client.get(reverse("day_detail", args=[today.isoformat()])).content.decode()
+        self.assertIn("Por recoger:", html)
+        self.assertIn("Pepe y Dalda", html.split("Por recoger:", 1)[1].split("</div>", 1)[0])
+        estimates = html.split("Estimados:", 1)[1].split("</div>", 1)[0]
+        self.assertIn("<b>1</b> <span class=\"summary-prod-note\">(2 productos)</span> Les Mesures", estimates)
+        self.assertNotIn("Pepe y Dalda", estimates)
+        self.assertNotIn("Casa", estimates)
+        self.assertEqual(html.count('<div class="day-summary">'), 1)
+        self.assertEqual(html.count('<div class="day-summary-line'), 2)
+
+    def test_day_detail_hides_estimate_summary_without_a_forecast(self):
+        today = timezone.localdate()
+        counter = self._point("Amazon Counter - Les Mesures",
+                              PickupPoint.Kind.AMAZON_COUNTER)
+        home = self._point("Casa", PickupPoint.Kind.HOME)
+
+        # A home forecast/delivery and a pickup deadline are not arrival
+        # summary entries for a pickup point.
+        Package.objects.create(pickup_point=home, state=Package.State.IN_TRANSIT,
+                               description="Casa prevista", estimated_arrival=today)
+        self._delivered(home, "Casa entregada", today)
+        Package.objects.create(pickup_point=counter, state=Package.State.AWAITING_PICKUP,
+                               description="Ya en el punto", deadline=today + timedelta(days=1))
+
+        html = self.client.get(reverse("day_detail", args=[today.isoformat()])).content.decode()
+        self.assertNotIn("Estimados:", html)
+
     def test_day_detail_pickup_summary_ignores_home_and_picked(self):
         today = timezone.localdate()
         counter = self._point("Amazon Counter - Les Mesures",
