@@ -1045,6 +1045,20 @@ section in place, no URL change.{% endcomment %}
       transform: translateX(-50%);
       white-space: nowrap;
     }
+    /* Pace, risk and help: stacked rows on a phone, as if the wrapper weren't
+       there; one row on desktop, each as wide as its text, wrapping if short. */
+    .rev-stat-foot { display: contents; }
+    @media (min-width: 700px) {
+      .rev-stat-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem .75rem;
+      }
+      .rev-stats .rev-stat-foot .rev-stat-help { margin-left: auto; }
+      /* Says nothing the rest doesn't, and costs the row its fit. */
+      .rev-stat-alert-tail { display: none; }
+    }
     /* Scoped under .rev-stats so the colour beats `.rev button`'s reset. */
     .rev-stats .rev-stat-help {
       align-self: flex-end;
@@ -1477,6 +1491,7 @@ section in place, no URL change.{% endcomment %}
             </div>
           </div>
 
+          <div class="rev-stat-foot">
           {% if stats.is_current %}
             <div class="rev-stat-pace-strip">
               <div class="rev-stat-pace-item">
@@ -1502,7 +1517,7 @@ section in place, no URL change.{% endcomment %}
 
           {% if stats.is_risk_zone and stats.needed_for_80 > 0 %}
             <div class="rev-stat-alert-strip">
-              <span>⚠ Zona de riesgo Vine (&lt;80% en los últimos 90 días): necesitas {{ stats.needed_for_80 }} reseña{{ stats.needed_for_80|pluralize:"s" }} para superar el umbral de seguridad.</span>
+              <span>⚠ Zona de riesgo Vine (&lt;80% en los últimos 90 días): necesitas {{ stats.needed_for_80 }} reseña{{ stats.needed_for_80|pluralize:"s" }}<span class="rev-stat-alert-tail"> para superar el umbral de seguridad</span>.</span>
             </div>
           {% endif %}
 
@@ -1510,6 +1525,7 @@ section in place, no URL change.{% endcomment %}
                   hx-get="{% url 'vine_rules' %}" hx-target="#modal" hx-swap="innerHTML">
             <i class="fa-solid fa-circle-info" aria-hidden="true"></i> Cómo funciona
           </button>
+          </div>
         </div>
       </details>
     </div>
