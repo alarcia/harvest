@@ -2,7 +2,7 @@ from datetime import date, timedelta
 import math
 from urllib.parse import urlencode
 
-from django.db.models import Q
+from django.db.models import Max, Min, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -11,7 +11,7 @@ from django.utils import timezone
 from packages.models import Package
 from packages.views import wants_fragment
 
-from .models import Review, VineCycle
+from .models import VINE_WINDOW_DAYS, Review, vine_window
 from .suggest import SuggestionUnavailable, is_configured, suggest_draft
 
 STATUS_LABELS = {
@@ -42,10 +42,10 @@ def _confirmed_on(review):
             review.approved_at or review.created_at)
 
 
-def _reviews_url(cycle=None, non_vine=False):
+def _reviews_url(until=None, non_vine=False):
     params = {}
-    if cycle is not None:
-        params["cycle"] = cycle.starts_on.isoformat()
+    if until is not None:
+        params["until"] = until.isoformat()
     if non_vine:
         params["non_vine"] = "1"
     query = urlencode(params)
@@ -53,15 +53,35 @@ def _reviews_url(cycle=None, non_vine=False):
     return f"{base}?{query}" if query else base
 
 
-def _find_cycle(raw):
-    """The VineCycle a raw ?cycle= value names, or None for anything that
-    isn't a real row — malformed, or a well-formed date that simply has no
-    cycle (pre-2020, mid-cycle, or any other date no row starts on)."""
+def _parse_until(raw, today):
+    """The past day a raw ?until= value names, or None for anything that
+    isn't one — malformed, today or later (that is the current window, which
+    has its own URL)."""
     try:
         parsed = date.fromisoformat(raw)
     except ValueError:
         return None
-    return VineCycle.objects.filter(starts_on=parsed).first()
+    return parsed if parsed < today else None
+
+
+def _neighbour_windows(starts_on, ends_on):
+    """The last day of the nearest earlier and later window with something
+    to show, or None where there is nothing. Steps are whole windows from
+    this one, so pages never overlap, and a stretch with nothing in it is
+    jumped over instead of landing on an empty page."""
+    found = Review.objects.listed().aggregate(
+        before=Max("window_date", filter=Q(window_date__lt=starts_on)),
+        after=Min("window_date", filter=Q(window_date__gt=ends_on)),
+    )
+    step = VINE_WINDOW_DAYS
+    prev_until = next_until = None
+    if found["before"]:
+        steps = (ends_on - found["before"]).days // step
+        prev_until = ends_on - timedelta(days=steps * step)
+    if found["after"]:
+        steps = -(-(found["after"] - ends_on).days // step)  # ceil
+        next_until = ends_on + timedelta(days=steps * step)
+    return prev_until, next_until
 
 
 def _gamification_status(today_reviews, today_target):
@@ -95,120 +115,151 @@ def _gamification_status(today_reviews, today_target):
         return "🔥 ¡On fire!", "status-fire", "¡En racha!"
 
 
-def _cycle_stats(cycle, today):
-    """Computes Amazon Vine evaluation metrics for the given cycle.
-
-    Always strictly Vine-scoped (ignores the non-vine toggle):
-    - orders_count: Vine packages ordered inside the cycle, plus historical
-      package-less reviews in the cycle (guaranteed >= written_reviews).
-    - reviews_count: Written (approved or published) Vine reviews in the cycle.
-    - pct: Percentage of reviewed orders (0-100%).
-    - pct_class: 'danger' (<30%), 'warning' (<60%), 'success' (>=90%), or 'neutral'.
-    - days_remaining: Days left until cycle.ends_on (if current cycle).
-    - gold_achieved: True if reviews_count >= 80 and pct >= 90.
-    - gold_needed_reviews: max(0, 80 - reviews_count).
-    - needed_for_90: Extra reviews needed to reach 90% of current orders.
-    - needed_for_60: Extra reviews needed to reach 60% of current orders.
-    - is_risk_zone: True if pct < 60 and orders_count > 0 and is_current.
-    - today_reviews: Vine reviews written today in this cycle.
-    - today_target: Daily review goal (immutable during the day, min 1).
-    - today_status: Golf gamification emoji / status.
-    """
-    if not cycle:
-        return None
-
+def _window_counts(starts_on, ends_on):
+    """(orders, written reviews) for the orders placed between the two days,
+    as Amazon counts them: Vine packages not cancelled or returned, plus the
+    written package-less rows filed there — never fewer orders than reviews."""
     vine_packages = Package.objects.filter(
         is_vine=True,
-        ordered_on__gte=cycle.starts_on,
-        ordered_on__lte=cycle.ends_on,
+        ordered_on__gte=starts_on,
+        ordered_on__lte=ends_on,
     ).exclude(state__in=[Package.State.CANCELLED, Package.State.RETURNED]).count()
 
     package_less = Review.objects.filter(
         package__isnull=True,
-    ).written().in_cycle(cycle.starts_on, cycle.ends_on).count()
+    ).written().in_window(starts_on, ends_on).count()
 
     written_reviews = (
         Review.objects.vine(include_non_vine=False)
         .written()
-        .in_cycle(cycle.starts_on, cycle.ends_on)
+        .in_window(starts_on, ends_on)
         .count()
     )
+    return max(vine_packages + package_less, written_reviews), written_reviews
 
-    orders_count = max(vine_packages + package_less, written_reviews)
+
+# Amazon's 80% floor applies to "recent orders", which its own account
+# warning calls the last 3 months (Vine Helper reads it the same way); the
+# 180-day window is only said to decide the tier. Our reading, not Amazon's
+# words — and the stricter one, since unreviewed recent orders weigh more here.
+RECENT_ORDERS_DAYS = 90
+# Days ahead the daily goal aims at: Amazon lifts a review after two weeks
+# back above the floor.
+GOAL_HORIZON_DAYS = 14
+
+
+def _daily_goal(starts_on, share, today, orders_per_day, written_today):
+    """Reviews a day to be at `share` in GOAL_HORIZON_DAYS, in the window that
+    starts on `starts_on` as Amazon will look at it then: the orders leaving
+    it by that day no longer count, the ones placed at the recent pace do.
+    `written_today` (annotated with `window_date`) is subtracted, so the goal
+    is immutable during the day: doing reviews doesn't lower the bar mid-day."""
+    future_start = starts_on + timedelta(days=GOAL_HORIZON_DAYS)
+    future_orders, future_written = _window_counts(future_start, today)
+    written_at_start = max(
+        0, future_written - written_today.filter(window_date__gte=future_start).count()
+    )
+    projected_total_orders = future_orders + round(orders_per_day * GOAL_HORIZON_DAYS)
+    needed_at_start = max(0, math.ceil(share * projected_total_orders) - written_at_start)
+    return math.ceil(needed_at_start / GOAL_HORIZON_DAYS)
+
+
+def _window_stats(starts_on, ends_on, today):
+    """Computes Amazon Vine evaluation metrics for the given window.
+
+    Always strictly Vine-scoped (ignores the non-vine toggle):
+    - orders_count: Vine packages ordered inside the window, plus historical
+      package-less reviews in the window (guaranteed >= written_reviews).
+    - reviews_count: Written (approved or published) Vine reviews in the window.
+    - pct: Percentage of reviewed orders (0-100%).
+    - pct_class: 'danger' (<30%), 'warning' (<80%), 'success' (>=90%), or 'neutral'.
+    - gold_achieved: True if reviews_count >= 80 and pct >= 90.
+    - gold_needed_reviews: max(0, 80 - reviews_count).
+    - needed_for_90: Extra reviews needed to reach 90% of current orders.
+    Only for the current window, Amazon's floor over the last
+    RECENT_ORDERS_DAYS (None/0/False otherwise):
+    - recent_orders, recent_reviews, recent_pct, recent_pct_class
+      ('danger' under 80%, 'success' from it, 'neutral' with no orders).
+    - needed_for_80: Extra reviews needed to reach 80% of recent orders.
+    - allowed_orders: Orders that can be placed while staying at 80% or more.
+    - is_risk_zone: True if recent_pct < 80 with recent orders.
+    - today_reviews: Vine reviews written today in this window.
+    - today_target: Daily review goal (immutable during the day, min 1).
+    - today_status: Golf gamification emoji / status.
+    """
+    orders_count, written_reviews = _window_counts(starts_on, ends_on)
     pct = round((written_reviews / orders_count) * 100) if orders_count > 0 else 0
 
     if orders_count == 0:
         pct_class = "neutral"
     elif pct < 30:
         pct_class = "danger"
-    elif pct < 60:
+    elif pct < 80:
         pct_class = "warning"
     elif pct >= 90:
         pct_class = "success"
     else:
         pct_class = "neutral"
 
-    is_current = cycle.starts_on <= today <= cycle.ends_on
-    is_past = today > cycle.ends_on
-    is_future = today < cycle.starts_on
-
-    if is_current:
-        days_remaining = max(0, (cycle.ends_on - today).days)
-    elif is_future:
-        days_remaining = (cycle.starts_on - today).days
-    else:
-        days_remaining = 0
+    is_current = starts_on <= today <= ends_on
 
     target_90 = math.ceil(0.90 * orders_count)
     needed_for_90 = max(0, target_90 - written_reviews)
 
-    target_60 = math.ceil(0.60 * orders_count)
-    needed_for_60 = max(0, target_60 - written_reviews)
-
     gold_achieved = (written_reviews >= 80 and pct >= 90)
     gold_needed_reviews = max(0, 80 - written_reviews)
-    is_risk_zone = (pct < 60 and orders_count > 0 and is_current)
 
-    today_reviews = (
+    # Amazon's floor: below 80% of recent orders the account goes under review.
+    recent_start = today - timedelta(days=RECENT_ORDERS_DAYS - 1)
+    recent_orders = recent_reviews = recent_pct = None
+    recent_pct_class = "neutral"
+    needed_for_80 = allowed_orders = 0
+    is_risk_zone = False
+    if is_current:
+        recent_orders, recent_reviews = _window_counts(recent_start, today)
+        if recent_orders:
+            recent_pct = round(recent_reviews / recent_orders * 100)
+            is_risk_zone = recent_reviews * 5 < recent_orders * 4  # under 80%, in integers
+            recent_pct_class = "danger" if is_risk_zone else "success"
+        needed_for_80 = max(0, math.ceil(0.80 * recent_orders) - recent_reviews)
+        # The most orders N with reviews >= 80% of (orders + N), in integers.
+        allowed_orders = max(0, recent_reviews * 5 // 4 - recent_orders)
+
+    written_today = (
         Review.objects.vine(include_non_vine=False)
         .written()
-        .in_cycle(cycle.starts_on, cycle.ends_on)
+        .in_window(starts_on, ends_on)
         .filter(
             Q(approved_on=today)
             | Q(approved_on__isnull=True, published_on=today)
             | Q(approved_on__isnull=True, published_on__isnull=True, created_at__date=today)
         )
-        .count()
-    ) if is_current else 0
+    )
+    today_reviews = written_today.count() if is_current else 0
 
-    # Base target is immutable during the day: reviews already done today
-    # are subtracted so that completing reviews today does not lower the bar
-    # mid-day.
-    written_at_start = max(0, written_reviews - today_reviews)
-
-    # Order pace (last 15 days) and review target to reach/keep 90%
+    # Order pace (last 15 days), which the daily goal projects forward
     recent_days = 15
-    window_start = max(cycle.starts_on, today - timedelta(days=recent_days))
-    recent_orders = Package.objects.filter(
+    window_start = max(starts_on, today - timedelta(days=recent_days))
+    pace_orders = Package.objects.filter(
         is_vine=True,
         ordered_on__gte=window_start,
         ordered_on__lte=today,
     ).exclude(state__in=[Package.State.CANCELLED, Package.State.RETURNED]).count()
     window_length = max(1, (today - window_start).days + 1)
-    orders_per_day = recent_orders / window_length
+    orders_per_day = pace_orders / window_length
     orders_per_week = round(orders_per_day * 7, 1)
 
-    horizon_days = min(30, max(7, days_remaining)) if is_current else 0
-    if is_current and horizon_days > 0:
-        projected_new_orders = round(orders_per_day * horizon_days)
-        projected_total_orders = orders_count + projected_new_orders
-        target_reviews = math.ceil(0.90 * projected_total_orders)
-        needed_at_start = max(0, target_reviews - written_at_start)
-        target_reviews_per_day = math.ceil(needed_at_start / horizon_days) if needed_at_start > 0 else 0
+    # The goal covers both of Amazon's bars, whichever asks more: 90% of the
+    # 180-day window (the tier) and 80% of recent orders (the floor).
+    horizon_days = GOAL_HORIZON_DAYS if is_current else 0
+    if horizon_days:
+        target_reviews_per_day = max(
+            _daily_goal(starts_on, 0.90, today, orders_per_day, written_today),
+            _daily_goal(recent_start, 0.80, today, orders_per_day, written_today),
+        )
         target_reviews_per_week = target_reviews_per_day * 7
         today_target = max(1, target_reviews_per_day)
     else:
-        horizon_days = 0
         target_reviews_per_day = 0
         target_reviews_per_week = 0
         today_target = 1
@@ -222,13 +273,15 @@ def _cycle_stats(cycle, today):
         "pct_bar_width": min(pct, 100),
         "pct_class": pct_class,
         "is_current": is_current,
-        "is_past": is_past,
-        "is_future": is_future,
-        "days_remaining": days_remaining,
         "gold_achieved": gold_achieved,
         "gold_needed_reviews": gold_needed_reviews,
         "needed_for_90": needed_for_90,
-        "needed_for_60": needed_for_60,
+        "recent_orders": recent_orders,
+        "recent_reviews": recent_reviews,
+        "recent_pct": recent_pct,
+        "recent_pct_class": recent_pct_class,
+        "needed_for_80": needed_for_80,
+        "allowed_orders": allowed_orders,
         "is_risk_zone": is_risk_zone,
         "orders_per_day": round(orders_per_day, 1),
         "orders_per_week": orders_per_week,
@@ -244,67 +297,50 @@ def _cycle_stats(cycle, today):
 
 
 def reviews_list(request):
-    """The reviews module's landing page: the *current* Vine cycle's backlog
-    by default — drafts first (to edit and finish them), then urgent, then the
-    plain backlog (earliest due date first) — with the reviews written *in that
-    same cycle* at the bottom. The backlog is only ever products he already has:
-    a package still on its way, or still waiting at a counter, owes nothing yet.
+    """The reviews module's landing page: the current evaluation window —
+    the orders of the last 180 days, all Amazon counts — by default: drafts
+    first (to edit and finish them), then urgent, then the plain backlog
+    (earliest due date first), with the reviews written for that same window
+    at the bottom. The backlog is only ever products he already has: a
+    package still on its way, or still waiting at a counter, owes nothing yet.
 
-    A past cycle is reachable via ?cycle=<starts_on>, deliberately out of the
-    way (this is rare, "hacer reseñas pasadas" territory): its backlog shows
-    too, just never as urgent — urgency is a current-cycle concept. Full page
+    An earlier window is reachable via ?until=<its last day>, deliberately out
+    of the way (this is rare, "hacer reseñas pasadas" territory): its backlog
+    shows too, just never as urgent — those orders no longer count. Full page
     normally, bare fragment for the Calendario/Reseñas nav-pill swap and for
-    the cycle/toggle controls.
+    the paging/toggle controls.
 
-    A ?cycle= that isn't a *navigable* cycle — one that either doesn't exist
-    as a row (hand-typed, a stale bookmark, a boundary predating the seed) or
-    exists but is one of the empty placeholder rows the 2020-2031 seed
-    created (no reviews in it, and not today's) — redirects to the canonical
-    current-cycle URL rather than silently rendering the current cycle's data
-    under a URL that names a different one. Every link the page itself
-    generates already only points at navigable cycles, so this only fires on
-    a URL that didn't come from clicking through the app."""
+    A ?until= that doesn't name a past day redirects to the canonical
+    current-window URL rather than rendering the current window under a URL
+    that names a different one."""
     today = timezone.localdate()
-    current_cycle = VineCycle.current(today)
-    navigable = VineCycle.navigable(current_cycle)
 
-    raw_cycle = request.GET.get("cycle")
+    raw_until = request.GET.get("until")
     non_vine_only = request.GET.get("non_vine") == "1"
-    if raw_cycle:
-        cycle = _find_cycle(raw_cycle)
-        if cycle is None or not navigable.filter(pk=cycle.pk).exists():
+    until = None
+    if raw_until:
+        until = _parse_until(raw_until, today)
+        if until is None:
             return redirect(_reviews_url(None, non_vine_only))
-    else:
-        cycle = current_cycle
-    is_current = cycle is not None and current_cycle is not None and cycle.pk == current_cycle.pk
+    is_current = until is None
+    starts_on, ends_on = vine_window(until or today)
 
-    # Prev/next step only through navigable cycles, so the paginator never
-    # offers an empty placeholder row as a destination. `next` is naturally
-    # bounded by today's cycle (nothing later ever has reviews), but the
-    # guard keeps it explicit.
-    prev_cycle = (navigable.filter(starts_on__lt=cycle.starts_on)
-                  .order_by("-starts_on").first()) if cycle else None
-    next_cycle = None
-    if cycle and not is_current:
-        next_cycle = (navigable.filter(starts_on__gt=cycle.starts_on)
-                      .order_by("starts_on").first())
+    prev_until, next_until = _neighbour_windows(starts_on, ends_on)
+    if next_until is not None and next_until >= today:
+        next_until = None  # that's the current window, under its own URL
 
     base = Review.objects.select_related("package", "package__pickup_point")
 
     # The chore, at both its stages: still to write (`pending`) and written
-    # but not yet on Amazon (`draft`). Same cycle rule for both, since a
+    # but not yet on Amazon (`draft`). Same window rule for both, since a
     # draft is the very same row a day later.
-    open_reviews = base.filter(status__in=Review.EDITABLE,
-                                package__ordered_on__isnull=False).received()
     open_reviews = list(
-        open_reviews.filter(package__ordered_on__gte=cycle.starts_on,
-                             package__ordered_on__lte=cycle.ends_on)
-        if cycle else open_reviews.none()
+        base.filter(status__in=Review.EDITABLE,
+                    package__ordered_on__gte=starts_on,
+                    package__ordered_on__lte=ends_on).received()
     )
 
-    confirmed_reviews = list(
-        base.written().in_cycle(cycle.starts_on, cycle.ends_on) if cycle else base.none()
-    )
+    confirmed_reviews = list(base.written().in_window(starts_on, ends_on))
 
     # Partition reviews by Vine vs Non-Vine (both are rendered into DOM for instant toggle)
     vine_open = [r for r in open_reviews if r.is_vine]
@@ -351,7 +387,7 @@ def reviews_list(request):
         inactive_pendientes = non_vine_pendientes
         inactive_confirmed = non_vine_confirmed
 
-    # Reviews from other cycles, available in the DOM for instant global search in the client.
+    # Reviews from other windows, available in the DOM for instant global search in the client.
     current_ids = {r.pk for r in open_reviews} | {r.pk for r in confirmed_reviews}
     other_open = list(
         base.filter(status__in=Review.EDITABLE, package__ordered_on__isnull=False)
@@ -375,14 +411,17 @@ def reviews_list(request):
     context = {
         "active_nav": "reviews",
         "vencidas_count": Review.objects.vencidas(today).count(),  # global, unfiltered by the toggle
-        "cycle": cycle,
-        "stats": _cycle_stats(cycle, today),
-        "is_current_cycle": is_current,
-        "prev_cycle_url": _reviews_url(prev_cycle, non_vine_only) if prev_cycle else None,
-        "next_cycle_url": _reviews_url(next_cycle, non_vine_only) if next_cycle else None,
-        "current_cycle_url": _reviews_url(None, non_vine_only) if not is_current else None,
-        "toggle_url": _reviews_url(None if is_current else cycle, not non_vine_only),
-        "self_url": _reviews_url(None if is_current else cycle, non_vine_only),
+        "window_start": starts_on,
+        "window_end": ends_on,
+        "stats": _window_stats(starts_on, ends_on, today),
+        "is_current_window": is_current,
+        "prev_window_url": _reviews_url(prev_until, non_vine_only) if prev_until else None,
+        # From an earlier window, forward always leads somewhere: the next one
+        # with something in it, or else the current one.
+        "next_window_url": None if is_current else _reviews_url(next_until, non_vine_only),
+        "current_window_url": _reviews_url(None, non_vine_only) if not is_current else None,
+        "toggle_url": _reviews_url(until, not non_vine_only),
+        "self_url": _reviews_url(until, non_vine_only),
         "include_non_vine": non_vine_only,
         "non_vine_only": non_vine_only,
         "vencidas": vencidas,

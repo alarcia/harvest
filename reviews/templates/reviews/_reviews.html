@@ -51,7 +51,7 @@ section in place, no URL change.{% endcomment %}
       font-size: .95rem;
       padding-bottom: .1rem;
     }
-    .rev-cyclenav button:disabled { opacity: .3; }
+    .rev-cyclenav button:disabled { opacity: .3; cursor: default; }
     .rev-cyclenav button:not(:disabled):active { transform: scale(.94); }
     .rev-cycle { font-size: .75rem; color: var(--muted); white-space: nowrap; }
     .rev-cycle .current-tag { color: var(--accent); font-weight: 600; }
@@ -1302,19 +1302,17 @@ section in place, no URL change.{% endcomment %}
           </button>
         </div>
       </div>
-      {% if cycle %}
-        <nav class="rev-cyclenav">
-          <button type="button" aria-label="Ciclo anterior"
-                  {% if prev_cycle_url %}hx-get="{{ prev_cycle_url }}" hx-push-url="{{ prev_cycle_url }}"{% else %}disabled{% endif %}>&lsaquo;</button>
-          <span class="rev-cycle">{{ cycle.starts_on|date:"j M Y" }} – {{ cycle.ends_on|date:"j M Y" }}{% if is_current_cycle %} <span class="current-tag">· actual</span>{% endif %}</span>
-          <button type="button" aria-label="Ciclo siguiente"
-                  {% if next_cycle_url %}hx-get="{{ next_cycle_url }}" hx-push-url="{{ next_cycle_url }}"{% else %}disabled{% endif %}>&rsaquo;</button>
-          {% if current_cycle_url %}
-            <button type="button" class="rev-cycle-reset"
-                    hx-get="{{ current_cycle_url }}" hx-push-url="{{ current_cycle_url }}">Volver al actual</button>
-          {% endif %}
-        </nav>
-      {% endif %}
+      <nav class="rev-cyclenav">
+        <button type="button" aria-label="Periodo anterior"
+                {% if prev_window_url %}hx-get="{{ prev_window_url }}" hx-push-url="{{ prev_window_url }}"{% else %}disabled{% endif %}>&lsaquo;</button>
+        <span class="rev-cycle">{{ window_start|date:"j M Y" }} – {{ window_end|date:"j M Y" }}{% if is_current_window %} <span class="current-tag">· actual</span>{% endif %}</span>
+        <button type="button" aria-label="Periodo siguiente"
+                {% if next_window_url %}hx-get="{{ next_window_url }}" hx-push-url="{{ next_window_url }}"{% else %}disabled{% endif %}>&rsaquo;</button>
+        {% if current_window_url %}
+          <button type="button" class="rev-cycle-reset"
+                  hx-get="{{ current_window_url }}" hx-push-url="{{ current_window_url }}">Volver al actual</button>
+        {% endif %}
+      </nav>
     </div>
 
     <div class="rev-subbar">
@@ -1382,7 +1380,7 @@ section in place, no URL change.{% endcomment %}
                 {% elif stats.pct_class == 'danger' %}
                   Crítico (&lt;30%)
                 {% elif stats.pct_class == 'warning' %}
-                  Riesgo (&lt;60%)
+                  Riesgo (&lt;80%)
                 {% elif stats.pct_class == 'success' %}
                   Excelente (&ge;90%)
                 {% else %}
@@ -1391,27 +1389,27 @@ section in place, no URL change.{% endcomment %}
               </span>
             </div>
 
-            <div class="rev-stat-tile">
-              <span class="rev-stat-label">Periodo</span>
-              <span class="rev-stat-val is-sm">
-                {% if stats.is_current %}
-                  {{ stats.days_remaining }} d
-                {% elif stats.is_past %}
-                  Cerrado
-                {% else %}
-                  Próximo
-                {% endif %}
-              </span>
-              <span class="rev-stat-sub">
-                {% if stats.is_current %}
-                  días restantes
-                {% elif stats.is_past %}
-                  finalizado
-                {% else %}
-                  en {{ stats.days_remaining }} días
-                {% endif %}
-              </span>
-            </div>
+            {% if stats.is_current %}
+              <div class="rev-stat-tile" title="Mínimo de Vine: reseñar el 80% de los pedidos recientes (últimos 3 meses)">
+                <span class="rev-stat-label">90 días</span>
+                <span class="rev-stat-val val-{{ stats.recent_pct_class }}">{% if stats.recent_orders %}{{ stats.recent_pct }}%{% else %}–{% endif %}</span>
+                <span class="rev-stat-sub">
+                  {% if not stats.recent_orders %}
+                    Sin pedidos
+                  {% elif stats.needed_for_80 > 0 %}
+                    falta{{ stats.needed_for_80|pluralize:"n" }} {{ stats.needed_for_80 }} reseña{{ stats.needed_for_80|pluralize }}
+                  {% else %}
+                    puedes pedir {{ stats.allowed_orders }}
+                  {% endif %}
+                </span>
+              </div>
+            {% else %}
+              <div class="rev-stat-tile">
+                <span class="rev-stat-label">Periodo</span>
+                <span class="rev-stat-val is-sm">Anterior</span>
+                <span class="rev-stat-sub">ya no cuenta</span>
+              </div>
+            {% endif %}
 
             <div class="rev-stat-tile">
               <span class="rev-stat-label">Nivel Oro</span>
@@ -1449,14 +1447,15 @@ section in place, no URL change.{% endcomment %}
           <div class="rev-stat-progress-wrap">
             <div class="rev-stat-progress-bar" title="{{ stats.pct }}% completado">
               <div class="rev-stat-progress-fill val-{{ stats.pct_class }}" style="--progress: {{ stats.pct_bar_width }}%;"></div>
-              <div class="rev-stat-marker" style="left: 60%;" title="Mínimo Vine: 60%"></div>
+              <div class="rev-stat-marker" style="left: 80%;" title="Mínimo Vine: 80%"></div>
               <div class="rev-stat-marker" style="left: 90%;" title="Meta Oro: 90%"></div>
             </div>
             <div class="rev-stat-legend">
               <span style="position: absolute; left: 0;">0%</span>
-              <span class="rev-stat-legend-mark" style="left: 60%;">60% mín.</span>
-              <span class="rev-stat-legend-mark" style="left: 90%;">90% Oro</span>
-              <span style="position: absolute; right: 0;">100%</span>
+              {% comment %}Bare numbers: with the floor at 80% the two marks sit too
+              close for words on a phone; the tiles and the marks' titles name them.{% endcomment %}
+              <span class="rev-stat-legend-mark" style="left: 80%;">80%</span>
+              <span class="rev-stat-legend-mark" style="left: 90%;">90%</span>
             </div>
           </div>
 
@@ -1469,8 +1468,8 @@ section in place, no URL change.{% endcomment %}
               <span class="rev-stat-pace-sep">·</span>
               <div class="rev-stat-pace-item">
                 <span class="rev-stat-pace-icon">🎯</span>
-                {% if stats.needed_for_90 > 0 %}
-                  <span><strong>Meta para 90% en {{ stats.horizon_days }} días:</strong> <span class="rev-stat-pace-highlight">{{ stats.target_reviews_per_day }} reseñas/día</span> <span class="rev-stat-pace-dim">(~{{ stats.target_reviews_per_week }}/sem)</span></span>
+                {% if stats.needed_for_90 > 0 or stats.is_risk_zone %}
+                  <span title="Para estar en {{ stats.horizon_days }} días en el 90% de los últimos 180 y el 80% de los últimos 90"><strong>Meta en {{ stats.horizon_days }} días:</strong> <span class="rev-stat-pace-highlight">{{ stats.target_reviews_per_day }} reseñas/día</span> <span class="rev-stat-pace-dim">(~{{ stats.target_reviews_per_week }}/sem)</span></span>
                 {% else %}
                   <span><strong>Mantenimiento:</strong> <span class="rev-stat-pace-highlight">{{ stats.target_reviews_per_day }} reseñas/día</span> para conservar el 90%</span>
                 {% endif %}
@@ -1483,9 +1482,9 @@ section in place, no URL change.{% endcomment %}
             </div>
           {% endif %}
 
-          {% if stats.is_risk_zone and stats.needed_for_60 > 0 %}
+          {% if stats.is_risk_zone and stats.needed_for_80 > 0 %}
             <div class="rev-stat-alert-strip">
-              <span>⚠ Zona de riesgo Vine (&lt;60%): necesitas {{ stats.needed_for_60 }} reseña{{ stats.needed_for_60|pluralize:"s" }} para superar el umbral de seguridad.</span>
+              <span>⚠ Zona de riesgo Vine (&lt;80% en los últimos 90 días): necesitas {{ stats.needed_for_80 }} reseña{{ stats.needed_for_80|pluralize:"s" }} para superar el umbral de seguridad.</span>
             </div>
           {% endif %}
         </div>
@@ -1533,7 +1532,7 @@ section in place, no URL change.{% endcomment %}
           {% for r in other_pendientes %}{% include "reviews/_review_row.html" with r=r mode="pending" is_other_cycle=True %}{% endfor %}
         </ul>
       {% endif %}
-      <p class="rev-empty"{% if pendientes %} style="display: none;"{% endif %}>Nada pendiente{% if not non_vine_only %} de Vine{% endif %}{% if not is_current_cycle %} en este ciclo{% endif %}.</p>
+      <p class="rev-empty"{% if pendientes %} style="display: none;"{% endif %}>Nada pendiente{% if not non_vine_only %} de Vine{% endif %}{% if not is_current_window %} en este periodo{% endif %}.</p>
     </details>
 
     {% comment %}Collapsed by default — the written reviews are history, not
@@ -1711,8 +1710,8 @@ section in place, no URL change.{% endcomment %}
                 if (emptyMsg) {
                   emptyMsg.style.display = groupMatches === 0 ? '' : 'none';
                   emptyMsg.textContent = isNonVine
-                    ? 'Nada pendiente no Vine{% if not is_current_cycle %} en este ciclo{% endif %}.'
-                    : 'Nada pendiente de Vine{% if not is_current_cycle %} en este ciclo{% endif %}.';
+                    ? 'Nada pendiente no Vine{% if not is_current_window %} en este periodo{% endif %}.'
+                    : 'Nada pendiente de Vine{% if not is_current_window %} en este periodo{% endif %}.';
                 }
               } else if (isConfirmed) {
                 group.style.display = '';

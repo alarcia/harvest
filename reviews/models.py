@@ -2,7 +2,7 @@ from datetime import timedelta
 
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Q
 from django.db.models.functions import Coalesce, TruncDate
 from django.utils import timezone
 
@@ -13,23 +13,28 @@ REVIEW_GRACE_DAYS = 14
 REVIEW_UNPUBLISHED_WARNING_DAYS = 7
 
 
-def _six_months_later(d):
-    month = d.month - 1 + 6
-    year = d.year + month // 12
-    return d.replace(year=year, month=month % 12 + 1)
+# Amazon Vine's evaluation period since 6 Jan 2027: always the last 180
+# days, reassessed every day, instead of the fixed six-month cycles before.
+VINE_WINDOW_DAYS = 180
 
 
-def _cycle_date():
-    """The date a review is filed under when browsing by cycle.
+def vine_window(until):
+    """The evaluation window that ends on `until`: (first day, last day), both
+    included."""
+    return until - timedelta(days=VINE_WINDOW_DAYS - 1), until
 
-    Normally the package's `ordered_on`: a Vine cycle evaluates the items
-    *received* in it, so the order date is what binds a review to a period.
-    Written reviews with no package at all fall back to when they were
+
+def _window_date():
+    """The date a review is filed under when browsing by window.
+
+    Normally the package's `ordered_on`: Amazon counts a review against the
+    orders placed in the window, so the order date is what binds a review to
+    it. Written reviews with no package at all fall back to when they were
     written — the pre-Harvest historical import, and the rows the "Gracias
     por tu reseña" email creates on its own, carry no order date, and
     shelving those by the only date we do have beats making the whole corpus
-    unreachable from every cycle. Pending reviews get no such fallback (see
-    `reviews_list`): there the cycle drives nagging, and a guess would nag in
+    unreachable from every window. Pending reviews get no such fallback (see
+    `reviews_list`): there the window drives nagging, and a guess would nag in
     the wrong period.
     """
     return Coalesce(
@@ -38,27 +43,12 @@ def _cycle_date():
 
 
 class VineCycle(models.Model):
-    """One Vine evaluation period (~6 months, e.g. 26 Jul → 24 Jan).
+    """One of Amazon Vine's fixed evaluation periods (~6 months, e.g. 26 Jul
+    → 24 Jan), as they ran until 6 Jan 2027, when Amazon replaced them with a
+    rolling window (`VINE_WINDOW_DAYS`).
 
-    Reviews only count toward the cycle their *order* falls in: when a new
-    cycle starts, the previous backlog stops being urgent (clean slate) but
-    stays workable — an old product can still be reviewed and its
-    confirmation email still closes it, just outside the current cycle.
-
-    **The boundary is not fixed and cannot be computed.** Migration 0002
-    seeded a decade of rows believing it sat forever on the 27th of January
-    and July; migration 0004 corrected that against Amazon's own data, which
-    drifts a day earlier each period. Only the periods Amazon has actually
-    published are trustworthy: the JSON behind the Vine page carries them as
-    exact midnights UTC, so a cut lands at 01:00/02:00 Madrid time and the
-    boundary *day* belongs to the incoming cycle. `_ensure_through` still
-    tops the table up on demand so no date ever falls outside a cycle, but
-    what it writes is a **guess** at a six-month step — correct it in the
-    admin (or in a migration) once the real date shows up.
-
-    Membership is by date, not by instant: an order placed on a boundary day
-    before ~02:00 belongs to the outgoing cycle and Harvest will file it in
-    the incoming one. Two hours, twice a year, in a window nobody shops in.
+    Nothing reads this table any more: it stays, with its admin, only because
+    dropping it takes a migration.
     """
 
     starts_on = models.DateField(unique=True)
@@ -69,71 +59,6 @@ class VineCycle(models.Model):
 
     def __str__(self):
         return f"{self.starts_on} – {self.ends_on}"
-
-    @classmethod
-    def current(cls, today=None):
-        today = today or timezone.localdate()
-        cls._ensure_through(today)
-        return cls.objects.filter(starts_on__lte=today, ends_on__gte=today).first()
-
-    @classmethod
-    def _ensure_through(cls, today):
-        """Top up the table so it always covers `today`, one 6-month step at
-        a time from whatever the latest known cycle is. A no-op the
-        overwhelming majority of the time (one indexed SELECT, no write) —
-        it only ever creates rows the first time `today` outruns the last
-        one on record, which in practice is twice a year. Does nothing on a
-        table with no rows at all: that's an unmigrated/empty DB, not a gap
-        to backfill from here.
-
-        What it writes is a **placeholder**, not a fact — the real boundary
-        drifts (see the class docstring), so a generated row exists only to
-        keep every date inside *some* cycle until Amazon publishes the
-        actual period."""
-        latest = cls.objects.order_by("-starts_on").first()
-        if latest is None:
-            return
-        while latest.ends_on < today:
-            starts_on = latest.ends_on + timedelta(days=1)
-            latest, _ = cls.objects.get_or_create(
-                starts_on=starts_on,
-                defaults={"ends_on": _six_months_later(starts_on) - timedelta(days=1)},
-            )
-
-    @classmethod
-    def navigable(cls, current=None):
-        """The cycles the reviews paginator is allowed to land on: every
-        cycle that has something to show — a pending review placed by its
-        package's `ordered_on`, or a written one placed by `_cycle_date` —
-        plus the current cycle even when empty.
-
-        The point: the table holds half-year boundaries whether or not
-        anything ever happened in them (migration 0002 seeded a decade of
-        them, `_ensure_through` keeps adding), so a naive prev/next lets you
-        page back through empty placeholder rows — which reads to the user
-        as "travelling to cycles that don't exist". Only cycles with
-        something in them (and today's) are real destinations; everything
-        else is invisible to navigation and redirects to the current cycle
-        if reached by a hand-typed URL.
-
-        The two halves mirror the two lists `reviews_list` renders, exactly:
-        a pending review with no order date is hidden there, and so is one
-        whose package isn't in the user's hands yet, so neither may make a
-        cycle navigable here — it would land you on an empty page, which is
-        the very thing this method exists to prevent. (A *written* review of a
-        package still in transit is reachable all the same: `written_in` files
-        it by `_cycle_date`, which starts at the same `ordered_on`.)"""
-        ordered_in = Review.objects.received().filter(
-            package__ordered_on__gte=OuterRef("starts_on"),
-            package__ordered_on__lte=OuterRef("ends_on"),
-        )
-        written_in = Review.objects.written().in_cycle(
-            OuterRef("starts_on"), OuterRef("ends_on"),
-        )
-        condition = Exists(ordered_in) | Exists(written_in)
-        if current is not None:
-            condition |= Q(pk=current.pk)
-        return cls.objects.filter(condition)
 
 
 class ReviewQuerySet(models.QuerySet):
@@ -178,19 +103,27 @@ class ReviewQuerySet(models.QuerySet):
         backlog at the top of the page, not with the history at the bottom."""
         return self.filter(status__in=[Review.Status.APPROVED, Review.Status.PUBLISHED])
 
-    def in_cycle(self, starts_on, ends_on):
-        """Filed inside the given period, by `_cycle_date`. Takes plain dates
-        or query expressions, so `VineCycle.navigable` can hand it OuterRefs
-        and get the same rule the page renders."""
-        return self.annotate(cycle_date=_cycle_date()).filter(
-            cycle_date__gte=starts_on, cycle_date__lte=ends_on,
+    def in_window(self, starts_on, ends_on):
+        """Filed inside the given period, by `_window_date`, which it leaves
+        annotated as `window_date`."""
+        return self.annotate(window_date=_window_date()).filter(
+            window_date__gte=starts_on, window_date__lte=ends_on,
         )
 
-    def vencidas(self, today=None, cycle=None):
+    def listed(self):
+        """Every review some page of the reviews list shows — the open ones
+        in hand with an order date, and the written ones — annotated with the
+        `window_date` that places it. Paging asks it where there is something
+        to show, so it must mirror the lists `reviews_list` renders."""
+        listed_open = self.filter(status__in=Review.EDITABLE,
+                                  package__ordered_on__isnull=False).received()
+        return (listed_open | self.written()).annotate(window_date=_window_date())
+
+    def vencidas(self, today=None):
         """Vine items pending or in draft, in hand, overdue, and ordered inside
-        the given (default: current) VineCycle — the only ones that nag.
+        the current evaluation window — the only ones that nag: an order that
+        has left the window no longer counts for Amazon.
         Non-Vine packages do not count because reviews are voluntary.
-        No current cycle configured ⇒ nothing is urgent.
 
         `received()` is redundant in practice (a `due_on` is only ever set on
         receipt) and kept anyway: one hand-typed `due_on` in the admin is all
@@ -198,14 +131,12 @@ class ReviewQuerySet(models.QuerySet):
 
         Both `pending` and `draft` count: until a review is actually submitted
         and approved, it remains an overdue obligation for the current Vine
-        evaluation cycle."""
+        evaluation window."""
         today = today or timezone.localdate()
-        cycle = cycle if cycle is not None else VineCycle.current(today)
-        if cycle is None:
-            return self.none()
+        starts_on, ends_on = vine_window(today)
         return self.vine(include_non_vine=False).received().filter(
             status__in=Review.EDITABLE, due_on__isnull=False, due_on__lte=today,
-            package__ordered_on__gte=cycle.starts_on, package__ordered_on__lte=cycle.ends_on,
+            package__ordered_on__gte=starts_on, package__ordered_on__lte=ends_on,
         )
 
     def stuck_approved(self, today=None, days=REVIEW_UNPUBLISHED_WARNING_DAYS):
@@ -234,7 +165,7 @@ class Review(models.Model):
 
     There is no "overdue" status: urgency is derived — a `pending` review
     whose `due_on` has passed and whose package was ordered inside the
-    current VineCycle is *vencida* (feeds the red badge).
+    current evaluation window is *vencida* (feeds the red badge).
     """
 
     class Status(models.TextChoices):

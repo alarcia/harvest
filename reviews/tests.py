@@ -14,9 +14,9 @@ from django.utils import timezone
 
 from packages.models import Config, Package, PickupPoint
 
-from .models import ReferenceReview, Review, VineCycle
+from .models import ReferenceReview, Review, vine_window
 from .suggest import SuggestionUnavailable, suggest_draft
-from .views import _cycle_stats, _gamification_status
+from .views import _gamification_status, _window_stats
 
 
 def _package(ordered_on=None, picked_up_on=None, state=None, is_vine=True,
@@ -27,7 +27,7 @@ def _package(ordered_on=None, picked_up_on=None, state=None, is_vine=True,
     `ReviewQuerySet.received`), so "picked up" is the default and `state=` is
     how a test builds the exception. Without a day of its own a pickup is
     dated on the order day — near enough for a fixture, and it keeps every
-    caller that only cares about cycle placement unchanged."""
+    caller that only cares about window placement unchanged."""
     point = PickupPoint.objects.create(
         name=f"Amazon Locker - Test {PickupPoint.objects.count()}",
         kind=PickupPoint.Kind.AMAZON_LOCKER,
@@ -41,18 +41,17 @@ def _package(ordered_on=None, picked_up_on=None, state=None, is_vine=True,
     )
 
 
-def _review_in_cycle(cycle, status=Review.Status.PENDING, **kwargs):
-    """A pending review anchored to `cycle` via its package's ordered_on —
-    which is what makes that cycle a real, navigable destination (an empty
-    seeded cycle is not)."""
-    pkg = _package(ordered_on=cycle.starts_on + timedelta(days=3))
+def _review_ordered(ordered_on, status=Review.Status.PENDING, **kwargs):
+    """A review placed in a window by its package's ordered_on — which is what
+    gives that window something to show."""
+    pkg = _package(ordered_on=ordered_on)
     return Review.objects.create(package=pkg, product_title=pkg.description,
                                  status=status, **kwargs)
 
 
 def _published(product_title, ordered_on=None, **kwargs):
     """A written review, with or without a package behind it — the two ways
-    it gets filed into a cycle."""
+    it gets filed into a window."""
     return Review.objects.create(
         package=_package(ordered_on=ordered_on) if ordered_on else None,
         product_title=product_title, status=Review.Status.PUBLISHED, **kwargs,
@@ -61,19 +60,17 @@ def _published(product_title, ordered_on=None, **kwargs):
 
 class ReviewsListViewTests(TestCase):
     def setUp(self):
-        # Anchored to whatever cycle is running *now*, never to a literal
-        # date: the view reads the real `timezone.localdate()`, so a
-        # hardcoded "today" quietly rots into a different cycle the moment a
-        # boundary passes — which is exactly what happened on 2026-07-26,
-        # taking six of these tests down with it. Everything below places
-        # its dates relative to the cycle instead.
+        # Anchored to the real `timezone.localdate()` the view reads, never to
+        # a literal date, which would quietly drift out of the window.
         self.today = timezone.localdate()
-        self.current_cycle = VineCycle.current(self.today)
-        self.assertIsNotNone(self.current_cycle)
+        self.window_start, _ = vine_window(self.today)
 
     def _in_current(self, offset=0):
-        """A date inside the running cycle, `offset` days after its start."""
-        return self.current_cycle.starts_on + timedelta(days=offset)
+        """A date inside the current window, `offset` days after its start."""
+        return self.window_start + timedelta(days=offset)
+
+    def _ago(self, days):
+        return self.today - timedelta(days=days)
 
     def _get(self, url=None, **params):
         # HX-Request avoids the full page (which pulls in the topbar's
@@ -81,10 +78,11 @@ class ReviewsListViewTests(TestCase):
         # environment doesn't have); the calendar's own tests do the same.
         return self.client.get(url or reverse("reviews_list"), params, HTTP_HX_REQUEST="true")
 
-    def test_defaults_to_current_cycle(self):
+    def test_defaults_to_the_last_180_days(self):
         response = self._get()
-        self.assertEqual(response.context["cycle"], self.current_cycle)
-        self.assertTrue(response.context["is_current_cycle"])
+        self.assertEqual(response.context["window_start"], self._ago(179))
+        self.assertEqual(response.context["window_end"], self.today)
+        self.assertTrue(response.context["is_current_window"])
 
     def test_pending_review_without_order_date_is_hidden(self):
         # No package at all, or a package that was never ORDERED — either
@@ -102,7 +100,7 @@ class ReviewsListViewTests(TestCase):
         self.assertEqual(list(response.context["vencidas"]), [])
         self.assertNotContains(response, "Sin paquete conocido")
 
-    def test_pending_review_with_order_date_in_current_cycle_shows(self):
+    def test_pending_review_with_order_date_in_current_window_shows(self):
         pkg = _package(ordered_on=self._in_current())
         review = Review.objects.create(package=pkg, product_title=pkg.description,
                                         status=Review.Status.PENDING)
@@ -277,7 +275,7 @@ class ReviewsListViewTests(TestCase):
         self.assertContains(response, f"Pedido el {self._in_current().day} de")
         self.assertContains(response, f"Recogido el {self._in_current(3).day} de")
 
-    def test_overdue_review_is_urgent_only_on_current_cycle(self):
+    def test_overdue_review_is_urgent_only_on_current_window(self):
         pkg = _package(ordered_on=self._in_current(), picked_up_on=self._in_current())
         review = Review.objects.create(
             package=pkg, product_title=pkg.description, status=Review.Status.PENDING,
@@ -451,96 +449,81 @@ class ReviewsListViewTests(TestCase):
         self.assertEqual(list(response_all.context["vencidas"]), [])
         self.assertIn(review, response_all.context["pendientes"])
 
-    def test_past_cycle_backlog_shown_but_never_urgent(self):
-        # The bug this guards: an item ordered *inside* the current cycle but
-        # with a due_on that reads like it's "overdue" must never be dumped
-        # into a past cycle just because it looks late — cycle membership is
-        # decided by ordered_on alone.
-        prev_cycle = (VineCycle.objects.filter(starts_on__lt=self.current_cycle.starts_on)
-                      .order_by("-starts_on").first())
-        pkg = _package(ordered_on=prev_cycle.starts_on + timedelta(days=5),
-                        picked_up_on=prev_cycle.starts_on + timedelta(days=10))
+    def test_an_order_that_left_the_window_is_shown_earlier_but_never_urgent(self):
+        # 180 days on, an order no longer counts for Amazon: it leaves the
+        # current page and the badge, and waits one page back as a plain
+        # pending item — still reviewable, never urgent.
+        pkg = _package(ordered_on=self._ago(180), picked_up_on=self._ago(175))
         review = Review.objects.create(
             package=pkg, product_title=pkg.description, status=Review.Status.PENDING,
-            due_on=prev_cycle.starts_on + timedelta(days=40),
+            due_on=self._ago(161),
         )
-        # Not visible on the current cycle's page at all.
         current_response = self._get()
         self.assertNotIn(review, current_response.context["pendientes"])
         self.assertNotIn(review, current_response.context["vencidas"])
+        self.assertEqual(current_response.context["vencidas_count"], 0)
 
-        # Visible on its own cycle's page, as a plain (never urgent) pending item.
-        past_response = self._get(cycle=prev_cycle.starts_on.isoformat())
-        self.assertFalse(past_response.context["is_current_cycle"])
+        past_response = self._get(current_response.context["prev_window_url"])
+        self.assertFalse(past_response.context["is_current_window"])
+        self.assertFalse(past_response.context["stats"]["is_current"])
         self.assertEqual(list(past_response.context["vencidas"]), [])
         self.assertIn(review, past_response.context["pendientes"])
 
-    def test_prev_disabled_when_no_past_cycle_has_reviews(self):
-        # The core of the reported bug: the 2020-2031 seed fills the table
-        # with empty boundary rows, but with reviews only in the current
-        # cycle (the user's real situation) there is nowhere to page back
-        # to — prev must be disabled, not walk through a decade of empty
-        # placeholders.
-        _review_in_cycle(self.current_cycle)
+    def test_the_day_it_turns_180_days_old_it_still_counts(self):
+        review = _review_ordered(self._ago(179), due_on=self._ago(150))
         response = self._get()
-        self.assertIsNone(response.context["next_cycle_url"])
-        self.assertIsNone(response.context["prev_cycle_url"])
-        self.assertIsNone(response.context["current_cycle_url"])
+        self.assertIn(review, response.context["vencidas"])
+        self.assertEqual(response.context["vencidas_count"], 1)
 
-    def test_prev_reaches_a_past_cycle_with_reviews_skipping_empty_ones(self):
-        cycles = list(VineCycle.objects.filter(starts_on__lt=self.current_cycle.starts_on)
-                      .order_by("-starts_on")[:3])
-        immediate_prev, _, two_back = cycles  # two_back has data, the one between is empty
-        review = _review_in_cycle(two_back)
+    def test_no_paging_when_everything_is_in_the_current_window(self):
+        _review_ordered(self._in_current(3))
+        response = self._get()
+        self.assertIsNone(response.context["next_window_url"])
+        self.assertIsNone(response.context["prev_window_url"])
+        self.assertIsNone(response.context["current_window_url"])
+
+    def test_paging_steps_whole_windows_and_skips_empty_ones(self):
+        # Something 400 days ago, nothing in the window right before the
+        # current one: back jumps two windows, onto the one ending 360 days
+        # ago, never onto an empty page.
+        review = _review_ordered(self._ago(400))
 
         response = self._get()
-        # Prev skips the empty immediately-previous cycle and lands on the
-        # nearest one that actually has a review.
-        self.assertIsNotNone(response.context["prev_cycle_url"])
-        self.assertIn(f"cycle={two_back.starts_on.isoformat()}", response.context["prev_cycle_url"])
-        self.assertNotIn(immediate_prev.starts_on.isoformat(), response.context["prev_cycle_url"])
+        self.assertIn(f"until={self._ago(360).isoformat()}", response.context["prev_window_url"])
 
-        # And that destination renders (not a redirect), showing its review,
-        # with a way back to the current cycle.
-        prev_response = self._get(response.context["prev_cycle_url"])
+        prev_response = self._get(response.context["prev_window_url"])
         self.assertEqual(prev_response.status_code, 200)
-        self.assertFalse(prev_response.context["is_current_cycle"])
+        self.assertEqual(prev_response.context["window_start"], self._ago(539))
         self.assertIn(review, prev_response.context["pendientes"])
-        self.assertIsNotNone(prev_response.context["next_cycle_url"])
-        self.assertIsNotNone(prev_response.context["current_cycle_url"])
+        # Forward from there skips the empty window too, back to the current one.
+        self.assertEqual(prev_response.context["next_window_url"], reverse("reviews_list"))
+        self.assertEqual(prev_response.context["current_window_url"], reverse("reviews_list"))
 
-    def test_empty_seeded_past_cycle_url_redirects_to_current(self):
-        # A boundary row that exists (the seed made it) but holds no reviews
-        # and isn't today's must redirect, exactly like a nonexistent one —
-        # you can't land on an empty cycle by hand-typing its URL either.
-        empty_prev = (VineCycle.objects.filter(starts_on__lt=self.current_cycle.starts_on)
-                      .order_by("-starts_on").first())
-        response = self._get(cycle=empty_prev.starts_on.isoformat())
+    def test_forward_stops_at_the_next_window_with_something_in_it(self):
+        _review_ordered(self._ago(200))
+        _review_ordered(self._ago(400))
+        oldest = self._get(until=self._ago(360).isoformat())
+        self.assertIn(f"until={self._ago(180).isoformat()}", oldest.context["next_window_url"])
+
+    def test_today_or_a_later_day_redirects_to_current(self):
+        for until in (self.today, self.today + timedelta(days=1)):
+            with self.subTest(until=until):
+                response = self._get(until=until.isoformat())
+                self.assertRedirects(response, reverse("reviews_list"), fetch_redirect_response=False)
+
+    def test_malformed_until_param_redirects_to_current(self):
+        response = self._get(until="not-a-date")
         self.assertRedirects(response, reverse("reviews_list"), fetch_redirect_response=False)
 
-    def test_malformed_cycle_param_redirects_to_current(self):
-        response = self._get(cycle="not-a-date")
-        self.assertRedirects(response, reverse("reviews_list"), fetch_redirect_response=False)
-
-    def test_wellformed_but_nonexistent_cycle_param_redirects_to_current(self):
-        # A real ISO date that simply has no VineCycle row (well before the
-        # 2020 seed, or any non-boundary date) must behave the same as a
-        # malformed one: redirect, never render a mismatched cycle under
-        # its URL.
-        response = self._get(cycle="1999-01-27")
-        self.assertRedirects(response, reverse("reviews_list"), fetch_redirect_response=False)
-
-    def test_unknown_cycle_redirect_preserves_the_toggle(self):
-        response = self._get(cycle="not-a-date", non_vine="1")
+    def test_unknown_until_redirect_preserves_the_toggle(self):
+        response = self._get(until="not-a-date", non_vine="1")
         self.assertRedirects(response, reverse("reviews_list") + "?non_vine=1",
                               fetch_redirect_response=False)
 
-    def test_toggle_preserves_the_viewed_cycle(self):
-        prev_cycle = (VineCycle.objects.filter(starts_on__lt=self.current_cycle.starts_on)
-                      .order_by("-starts_on").first())
-        _review_in_cycle(prev_cycle)  # make it navigable, else the URL redirects
-        response = self._get(cycle=prev_cycle.starts_on.isoformat())
-        self.assertIn(f"cycle={prev_cycle.starts_on.isoformat()}", response.context["toggle_url"])
+    def test_toggle_preserves_the_viewed_window(self):
+        until = self._ago(180).isoformat()
+        response = self._get(until=until)
+        self.assertIn(f"until={until}", response.context["toggle_url"])
         self.assertIn("non_vine=1", response.context["toggle_url"])
 
     @override_settings(STORAGES={
@@ -575,29 +558,27 @@ class ReviewsListViewTests(TestCase):
         self.assertContains(response, "Nombre real del producto")
         self.assertContains(response, "Cumple con su función")  # still shown, just secondary
 
-    def test_written_reviews_are_filed_in_their_own_cycle(self):
+    def test_written_reviews_are_filed_in_their_own_window(self):
         # The history section is "what I wrote for this period", not an
-        # ever-growing pile repeated identically on every cycle's page.
-        prev_cycle = (VineCycle.objects.filter(starts_on__lt=self.current_cycle.starts_on)
-                      .order_by("-starts_on").first())
-        _published("Del ciclo pasado", ordered_on=prev_cycle.starts_on + timedelta(days=5))
-        _published("De este ciclo", ordered_on=self._in_current())
+        # ever-growing pile repeated identically on every page.
+        _published("Del periodo pasado", ordered_on=self._ago(200))
+        _published("De este periodo", ordered_on=self._in_current())
 
         response = self._get()
         self.assertEqual([r.product_title for r in response.context["confirmed"]],
-                          ["De este ciclo"])
+                          ["De este periodo"])
 
-        # And a written review is enough to make its cycle a real
-        # destination, with nothing pending in it.
-        past = self._get(cycle=prev_cycle.starts_on.isoformat())
+        # And a written review is enough to give its window something to
+        # show, with nothing pending in it.
+        past = self._get(response.context["prev_window_url"])
         self.assertEqual(past.status_code, 200)
         self.assertEqual([r.product_title for r in past.context["confirmed"]],
-                          ["Del ciclo pasado"])
+                          ["Del periodo pasado"])
 
     def test_written_review_without_a_package_is_filed_by_when_it_was_written(self):
         # The pre-Harvest import and the rows "Gracias por tu reseña" creates
         # on its own carry no order date at all. Shelving them by the only
-        # date we have beats hiding the whole corpus from every cycle.
+        # date we have beats hiding the whole corpus from every window.
         _published("Escrita en este ciclo", published_on=self._in_current())
         _published("Escrita hace años", published_on=date(2025, 3, 1))
 
@@ -1564,92 +1545,16 @@ class SuggestDraftTests(TestCase):
         self.assertNotIn("HX-Trigger", response.headers)
 
 
-class VineCycleBoundaryTests(TestCase):
-    """The boundaries Amazon actually published, as corrected by migration
-    0004. It drifts a day earlier each period, so these are facts read off
-    the Vine page's own data — not a rule anything can recompute."""
-
-    def test_boundary_day_belongs_to_the_incoming_cycle(self):
-        # The cut falls at 01:00/02:00 Madrid time, so the whole day is the
-        # new period's — the two orders of 2026-07-26 were seven hours into
-        # it. The rule holds at both ends of the same cycle, which is why it
-        # closes on the 24th and not on the re-evaluation day.
-        self.assertEqual(VineCycle.current(date(2026, 7, 25)).starts_on, date(2026, 1, 27))
-
-        cycle = VineCycle.current(date(2026, 7, 26))
-        self.assertEqual((cycle.starts_on, cycle.ends_on), (date(2026, 7, 26), date(2027, 1, 24)))
-
-        self.assertEqual(VineCycle.current(date(2027, 1, 25)).starts_on, date(2027, 1, 25))
-
-    def test_seeded_tail_past_the_last_known_boundary_is_gone(self):
-        # Every row 0002 wrote beyond it came from the wrong constant, so it
-        # was deleted rather than shifted — `_ensure_through` regenerates.
-        self.assertFalse(VineCycle.objects.filter(starts_on__gt=date(2027, 1, 25)).exists())
-
-    def test_no_date_falls_outside_a_cycle(self):
-        # The hole this guards: shifting the known cycles while leaving the
-        # seeded tail in place left 25-26 July 2027 in no cycle at all, where
-        # `current()` returns None and nothing is ever urgent.
-        for day in [date(2026, 7, 25), date(2026, 7, 26), date(2027, 1, 24),
-                     date(2027, 1, 25), date(2027, 7, 24), date(2027, 7, 25),
-                     date(2027, 7, 26)]:
-            self.assertIsNotNone(VineCycle.current(day), day)
-
-
-class VineCycleAutoCreationTests(TestCase):
-    """`VineCycle.current()` self-heals forward instead of depending forever
-    on the rows a migration wrote: the next cycle is created the first time
-    something asks for a date past the latest one on record. What it creates
-    is a placeholder on a six-month step — the real boundary drifts, so it
-    gets corrected once Amazon publishes it."""
-
-    def test_current_creates_the_missing_cycle_on_demand(self):
-        latest_before = VineCycle.objects.order_by("-starts_on").first()
-        self.assertEqual(latest_before.starts_on, date(2027, 1, 25))
-
-        beyond_known = date(2027, 9, 1)  # past the last known row (ends 2027-07-24)
-        cycle = VineCycle.current(beyond_known)
-
-        self.assertIsNotNone(cycle)
-        self.assertEqual((cycle.starts_on, cycle.ends_on), (date(2027, 7, 25), date(2028, 1, 24)))
-
-    def test_current_backfills_every_skipped_cycle_not_just_the_last(self):
-        # Simulate the app having been off (or the DB copy being stale) across
-        # more than one boundary: every intermediate cycle must still exist,
-        # not just the one covering `today` — history stays contiguous.
-        count_before = VineCycle.objects.count()
-        far_future = date(2028, 9, 1)  # three cycles past the last known row
-        VineCycle.current(far_future)
-
-        self.assertEqual(VineCycle.objects.count(), count_before + 3)
-        for starts_on, ends_on in [
-            (date(2027, 7, 25), date(2028, 1, 24)),
-            (date(2028, 1, 25), date(2028, 7, 24)),
-            (date(2028, 7, 25), date(2029, 1, 24)),
-        ]:
-            self.assertTrue(VineCycle.objects.filter(starts_on=starts_on, ends_on=ends_on).exists())
-
-    def test_current_is_idempotent(self):
-        beyond_known = date(2027, 9, 1)
-        VineCycle.current(beyond_known)
-        count_after_first = VineCycle.objects.count()
-        VineCycle.current(beyond_known)
-        self.assertEqual(VineCycle.objects.count(), count_after_first)
-
-    def test_empty_table_does_not_crash(self):
-        VineCycle.objects.all().delete()
-        self.assertIsNone(VineCycle.current(date(2026, 7, 23)))
-        self.assertEqual(VineCycle.objects.count(), 0)
-
-
-class CycleStatsTests(TestCase):
+class WindowStatsTests(TestCase):
     def setUp(self):
         self.today = timezone.localdate()
-        self.cycle = VineCycle.current(self.today)
-        self.assertIsNotNone(self.cycle)
+        self.starts_on, self.ends_on = vine_window(self.today)
 
-    def test_cycle_stats_empty_cycle(self):
-        stats = _cycle_stats(self.cycle, self.today)
+    def _stats(self):
+        return _window_stats(self.starts_on, self.ends_on, self.today)
+
+    def test_window_stats_empty_window(self):
+        stats = self._stats()
         self.assertEqual(stats["orders_count"], 0)
         self.assertEqual(stats["reviews_count"], 0)
         self.assertEqual(stats["pct"], 0)
@@ -1657,77 +1562,78 @@ class CycleStatsTests(TestCase):
         self.assertFalse(stats["gold_achieved"])
         self.assertFalse(stats["is_risk_zone"])
 
-    def test_cycle_stats_excludes_cancelled_and_returned_packages(self):
-        pkg_active = _package(ordered_on=self.cycle.starts_on, is_vine=True, state=Package.State.IN_TRANSIT)
-        _package(ordered_on=self.cycle.starts_on + timedelta(days=1), is_vine=True, state=Package.State.CANCELLED)
-        _package(ordered_on=self.cycle.starts_on + timedelta(days=2), is_vine=True, state=Package.State.RETURNED)
+    def test_window_stats_excludes_cancelled_and_returned_packages(self):
+        pkg_active = _package(ordered_on=self.starts_on, is_vine=True, state=Package.State.IN_TRANSIT)
+        _package(ordered_on=self.starts_on + timedelta(days=1), is_vine=True, state=Package.State.CANCELLED)
+        _package(ordered_on=self.starts_on + timedelta(days=2), is_vine=True, state=Package.State.RETURNED)
         Review.objects.create(package=pkg_active, product_title="Active", status=Review.Status.PENDING)
 
-        stats = _cycle_stats(self.cycle, self.today)
+        stats = self._stats()
         self.assertEqual(stats["orders_count"], 1)
 
-    def test_cycle_stats_percentages_and_colors(self):
-        # 10 orders, 2 reviews => 20% (<30% -> danger)
+    def test_window_stats_percentages_and_colors(self):
+        # 10 recent orders, 2 reviews => 20% (<30% -> danger)
         for i in range(10):
-            pkg = _package(ordered_on=self.cycle.starts_on + timedelta(days=i), is_vine=True)
+            pkg = _package(ordered_on=self.today - timedelta(days=i), is_vine=True)
             if i < 2:
                 Review.objects.create(package=pkg, product_title=f"Prod {i}", status=Review.Status.PUBLISHED)
             else:
                 Review.objects.create(package=pkg, product_title=f"Prod {i}", status=Review.Status.PENDING)
 
-        stats = _cycle_stats(self.cycle, self.today)
+        stats = self._stats()
         self.assertEqual(stats["orders_count"], 10)
         self.assertEqual(stats["reviews_count"], 2)
         self.assertEqual(stats["pct"], 20)
         self.assertEqual(stats["pct_class"], "danger")
         self.assertTrue(stats["is_risk_zone"])
-        self.assertEqual(stats["needed_for_60"], 4)  # 6 - 2 = 4
+        self.assertEqual(stats["needed_for_80"], 6)  # 8 - 2 = 6
         self.assertEqual(stats["needed_for_90"], 7)  # 9 - 2 = 7
 
-    def test_cycle_stats_warning_color(self):
-        # 10 orders, 4 reviews => 40% (<60% -> warning)
+    def test_window_stats_warning_color(self):
+        # 10 orders, 7 reviews => 70%: above the old 60% floor, under the
+        # 80% one Amazon applies from 6 Jan 2027 (-> warning)
         for i in range(10):
-            pkg = _package(ordered_on=self.cycle.starts_on + timedelta(days=i), is_vine=True)
-            status = Review.Status.PUBLISHED if i < 4 else Review.Status.PENDING
+            pkg = _package(ordered_on=self.today - timedelta(days=i), is_vine=True)
+            status = Review.Status.PUBLISHED if i < 7 else Review.Status.PENDING
             Review.objects.create(package=pkg, product_title=f"Prod {i}", status=status)
 
-        stats = _cycle_stats(self.cycle, self.today)
-        self.assertEqual(stats["pct"], 40)
+        stats = self._stats()
+        self.assertEqual(stats["pct"], 70)
         self.assertEqual(stats["pct_class"], "warning")
         self.assertTrue(stats["is_risk_zone"])
-        self.assertEqual(stats["needed_for_60"], 2)
+        self.assertEqual(stats["needed_for_80"], 1)
 
-    def test_cycle_stats_success_color_and_gold(self):
+    def test_window_stats_success_color_and_gold(self):
         # 100 orders, 90 reviews => 90% (>=90% -> success, >=80 revs -> gold_achieved)
         for i in range(100):
-            pkg = _package(ordered_on=self.cycle.starts_on + timedelta(days=1), is_vine=True)
+            pkg = _package(ordered_on=self.starts_on + timedelta(days=1), is_vine=True)
             status = Review.Status.PUBLISHED if i < 90 else Review.Status.PENDING
             Review.objects.create(package=pkg, product_title=f"Prod {i}", status=status)
 
-        stats = _cycle_stats(self.cycle, self.today)
+        stats = self._stats()
         self.assertEqual(stats["pct"], 90)
         self.assertEqual(stats["pct_class"], "success")
         self.assertTrue(stats["gold_achieved"])
         self.assertFalse(stats["is_risk_zone"])
         self.assertEqual(stats["needed_for_90"], 0)
 
-    def test_cycle_stats_ignores_non_vine_packages(self):
+    def test_window_stats_ignores_non_vine_packages(self):
         # 2 vine packages (1 reviewed), 5 non-vine packages (all reviewed)
         for i in range(2):
-            pkg = _package(ordered_on=self.cycle.starts_on + timedelta(days=i), is_vine=True)
+            pkg = _package(ordered_on=self.starts_on + timedelta(days=i), is_vine=True)
             status = Review.Status.PUBLISHED if i == 0 else Review.Status.PENDING
             Review.objects.create(package=pkg, product_title=f"Vine {i}", status=status)
         for i in range(5):
-            pkg = _package(ordered_on=self.cycle.starts_on + timedelta(days=i), is_vine=False)
+            pkg = _package(ordered_on=self.starts_on + timedelta(days=i), is_vine=False)
             Review.objects.create(package=pkg, product_title=f"Non-vine {i}", status=Review.Status.PUBLISHED)
 
-        stats = _cycle_stats(self.cycle, self.today)
+        stats = self._stats()
         self.assertEqual(stats["orders_count"], 2)
         self.assertEqual(stats["reviews_count"], 1)
         self.assertEqual(stats["pct"], 50)
 
     def test_reviews_view_renders_stats_banner(self):
-        pkg = _package(ordered_on=self.cycle.starts_on + timedelta(days=1), is_vine=True)
+        pkg = _package(ordered_on=self.starts_on + timedelta(days=1), is_vine=True)
         Review.objects.create(package=pkg, product_title="Vine item", status=Review.Status.PUBLISHED)
         response = self.client.get(reverse("reviews_list"), HTTP_HX_REQUEST="true")
         self.assertEqual(response.status_code, 200)
@@ -1735,21 +1641,96 @@ class CycleStatsTests(TestCase):
         self.assertContains(response, 'class="rev-stats"')
         self.assertContains(response, "artículos Vine")
         self.assertContains(response, "Nivel Oro")
+        self.assertContains(response, "90 días")
         self.assertContains(response, "Ritmo de pedidos")
 
-    def test_cycle_stats_pace_metrics_calculation(self):
+    def test_window_stats_pace_metrics_calculation(self):
         # 10 orders placed recently in this cycle (all within last 10 days)
         for i in range(10):
             pkg = _package(ordered_on=self.today - timedelta(days=i), is_vine=True)
             status = Review.Status.PUBLISHED if i < 2 else Review.Status.PENDING
             Review.objects.create(package=pkg, product_title=f"Prod {i}", status=status)
 
-        stats = _cycle_stats(self.cycle, self.today)
+        stats = self._stats()
         self.assertGreater(stats["orders_per_day"], 0)
         self.assertGreater(stats["orders_per_week"], 0)
         self.assertGreater(stats["target_reviews_per_day"], 0)
         self.assertEqual(stats["target_reviews_per_week"], stats["target_reviews_per_day"] * 7)
-        self.assertIn(stats["horizon_days"], range(7, 31))
+        self.assertEqual(stats["horizon_days"], 14)
+
+    def test_orders_leaving_the_window_before_the_goal_day_do_not_raise_it(self):
+        # Ten unreviewed orders that drop out in a day sink today's share,
+        # but the two-week goal is measured on the window Amazon will look
+        # at then, without them — and with no recent pace, nothing is owed.
+        # (Being months old, they're no risk to the 80% floor either.)
+        for i in range(10):
+            _review_ordered(self.starts_on)
+
+        stats = self._stats()
+        self.assertEqual(stats["pct"], 0)
+        self.assertFalse(stats["is_risk_zone"])
+        self.assertEqual(stats["target_reviews_per_day"], 0)
+
+        # The same ten placed recently are owed within the two weeks:
+        # 90% of 10 orders, plus the pace they set.
+        Package.objects.update(ordered_on=self.today - timedelta(days=1))
+        self.assertGreater(self._stats()["target_reviews_per_day"], 0)
+
+    def test_the_floor_is_measured_on_the_last_90_days(self):
+        # Old unreviewed orders drag the 180-day share down, but Amazon's 80%
+        # floor looks at recent orders only, and those are all reviewed.
+        for i in range(10):
+            _review_ordered(self.today - timedelta(days=120))
+        for i in range(5):
+            _review_ordered(self.today - timedelta(days=i), status=Review.Status.PUBLISHED)
+
+        stats = self._stats()
+        self.assertEqual(stats["pct"], 33)
+        self.assertEqual((stats["recent_orders"], stats["recent_reviews"]), (5, 5))
+        self.assertEqual(stats["recent_pct"], 100)
+        self.assertEqual(stats["recent_pct_class"], "success")
+        self.assertFalse(stats["is_risk_zone"])
+        self.assertEqual(stats["needed_for_80"], 0)
+
+    def test_allowed_orders_keep_the_floor(self):
+        # 10 recent orders, all reviewed: 10/12 is still 83%, 10/13 would be 77%.
+        for i in range(10):
+            _review_ordered(self.today - timedelta(days=i), status=Review.Status.PUBLISHED)
+        self.assertEqual(self._stats()["allowed_orders"], 2)
+
+        response = self.client.get(reverse("reviews_list"), HTTP_HX_REQUEST="true")
+        self.assertContains(response, "puedes pedir 2")
+
+    def test_under_the_floor_it_says_how_many_reviews_are_missing(self):
+        for i in range(10):
+            _review_ordered(self.today - timedelta(days=i),
+                            status=Review.Status.PUBLISHED if i < 6 else Review.Status.PENDING)
+        stats = self._stats()
+        self.assertTrue(stats["is_risk_zone"])
+        self.assertEqual(stats["recent_pct_class"], "danger")
+        self.assertEqual(stats["needed_for_80"], 2)
+        self.assertEqual(stats["allowed_orders"], 0)
+
+        response = self.client.get(reverse("reviews_list"), HTTP_HX_REQUEST="true")
+        self.assertContains(response, "faltan 2 reseñas")
+        self.assertContains(response, "en los últimos 90 días")
+
+    def test_the_daily_goal_covers_the_floor_when_it_asks_more(self):
+        # 100 old reviewed orders keep the 180-day share at 91%, while the
+        # 10 recent ones, unreviewed, leave the floor at 0%. Two weeks out,
+        # 90% of 180 days asks 1 a day; 80% of 90 days asks 2: 80% of the
+        # 10 orders plus 9 more at the recent pace is 16, over 14 days.
+        for i in range(100):
+            _review_ordered(self.today - timedelta(days=120), status=Review.Status.PUBLISHED,
+                            published_on=self.today - timedelta(days=110))
+        for i in range(10):
+            _review_ordered(self.today - timedelta(days=i))
+
+        stats = self._stats()
+        self.assertEqual(stats["pct"], 91)
+        self.assertEqual(stats["needed_for_90"], 0)
+        self.assertTrue(stats["is_risk_zone"])
+        self.assertEqual(stats["target_reviews_per_day"], 2)
 
     def test_gamification_scale_steps(self):
         # Target = 4 (half = 2.0)
@@ -1773,13 +1754,13 @@ class CycleStatsTests(TestCase):
         self.assertEqual(_gamification_status(4, 1), ("🪶 ¡Albatros!", "status-albatross", "¡3 por encima del objetivo!"))
         self.assertEqual(_gamification_status(5, 1), ("🔥 ¡On fire!", "status-fire", "¡En racha!"))
 
-    def test_cycle_stats_today_target_immutable_during_day(self):
+    def test_window_stats_today_target_immutable_during_day(self):
         # Create orders such that a target > 0 is needed
         for i in range(12):
             pkg = _package(ordered_on=self.today - timedelta(days=i), is_vine=True)
             Review.objects.create(package=pkg, product_title=f"Prod {i}", status=Review.Status.PENDING)
 
-        stats_before = _cycle_stats(self.cycle, self.today)
+        stats_before = self._stats()
         initial_target = stats_before["target_reviews_per_day"]
         self.assertGreater(initial_target, 0)
         self.assertEqual(stats_before["today_reviews"], 0)
@@ -1792,18 +1773,18 @@ class CycleStatsTests(TestCase):
         pending.approved_on = self.today
         pending.save(update_fields=["status", "approved_on"])
 
-        stats_after = _cycle_stats(self.cycle, self.today)
+        stats_after = self._stats()
         self.assertEqual(stats_after["today_reviews"], 1)
         # Daily target must remain identical to start of day (immutable)
         self.assertEqual(stats_after["target_reviews_per_day"], initial_target)
         self.assertEqual(stats_after["today_target"], initial_target)
 
-    def test_cycle_stats_maintenance_defaults_to_target_one(self):
+    def test_window_stats_maintenance_defaults_to_target_one(self):
         # No pending orders, already reached high percentage
         pkg = _package(ordered_on=self.today - timedelta(days=1), is_vine=True)
         Review.objects.create(package=pkg, product_title="Prod 1", status=Review.Status.PUBLISHED, approved_on=self.today - timedelta(days=1))
 
-        stats = _cycle_stats(self.cycle, self.today)
+        stats = self._stats()
         # Even if target_reviews_per_day is 0 (or maintenance), today_target is at least 1
         self.assertEqual(stats["today_reviews"], 0)
         self.assertEqual(stats["today_target"], max(1, stats["target_reviews_per_day"]))
@@ -1823,12 +1804,11 @@ class CycleStatsTests(TestCase):
 class UrgentUncappedTests(TestCase):
     def setUp(self):
         self.today = timezone.localdate()
-        self.cycle = VineCycle.current(self.today)
-        self.assertIsNotNone(self.cycle)
+        self.starts_on, _ = vine_window(self.today)
 
     def _create_overdue_review(self, days_ago, title="Overdue Item", is_vine=True, status=Review.Status.PENDING):
         pkg = _package(
-            ordered_on=self.cycle.starts_on + timedelta(days=1),
+            ordered_on=self.starts_on + timedelta(days=1),
             picked_up_on=self.today - timedelta(days=days_ago + 14),
             is_vine=is_vine,
             description=title,
@@ -1921,12 +1901,8 @@ class UrgentUncappedTests(TestCase):
 class ReviewsSearchTests(TestCase):
     def setUp(self):
         self.today = timezone.localdate()
-        self.current_cycle = VineCycle.current(self.today)
-        self.prev_cycle = (
-            VineCycle.objects.filter(starts_on__lt=self.current_cycle.starts_on)
-            .order_by("-starts_on")
-            .first()
-        )
+        self.window_start, _ = vine_window(self.today)
+        self.earlier = self.window_start - timedelta(days=30)  # in no current list
 
     def test_search_input_and_no_results_container_are_rendered(self):
         response = self.client.get(reverse("reviews_list"), HTTP_HX_REQUEST="true")
@@ -1936,10 +1912,10 @@ class ReviewsSearchTests(TestCase):
         self.assertContains(response, 'id="rev-search-clear"')
         self.assertContains(response, 'id="rev-no-results"')
 
-    def test_search_data_attributes_rendered_for_current_and_other_cycles(self):
-        # Current cycle item
-        pkg_curr = _package(ordered_on=self.current_cycle.starts_on + timedelta(days=2),
-                            picked_up_on=self.current_cycle.starts_on + timedelta(days=3),
+    def test_search_data_attributes_rendered_for_current_and_other_windows(self):
+        # Current window item
+        pkg_curr = _package(ordered_on=self.window_start + timedelta(days=2),
+                            picked_up_on=self.window_start + timedelta(days=3),
                             description="Auriculares Bluetooth Pro")
         Review.objects.create(
             package=pkg_curr,
@@ -1948,15 +1924,15 @@ class ReviewsSearchTests(TestCase):
             due_on=self.today + timedelta(days=5),
         )
 
-        # Past cycle written item
-        pkg_past = _package(ordered_on=self.prev_cycle.starts_on + timedelta(days=5),
-                            picked_up_on=self.prev_cycle.starts_on + timedelta(days=6),
+        # Earlier window written item
+        pkg_past = _package(ordered_on=self.earlier,
+                            picked_up_on=self.earlier + timedelta(days=1),
                             description="Cámara de vigilancia exterior")
         past_rev = Review.objects.create(
             package=pkg_past,
             product_title="Cámara de vigilancia exterior",
             status=Review.Status.PUBLISHED,
-            published_on=self.prev_cycle.starts_on + timedelta(days=20),
+            published_on=self.earlier + timedelta(days=15),
         )
 
         response = self.client.get(reverse("reviews_list"), HTTP_HX_REQUEST="true")
@@ -1966,7 +1942,7 @@ class ReviewsSearchTests(TestCase):
         self.assertEqual(len(response.context["pendientes"]), 1)
         self.assertContains(response, 'data-product-title="Auriculares Bluetooth Pro"')
 
-        # Past cycle review present in other_confirmed for client search with data-other-cycle="true"
+        # Earlier window review present in other_confirmed for client search with data-other-cycle="true"
         self.assertIn(past_rev, response.context["other_confirmed"])
         self.assertContains(response, 'data-product-title="Cámara de vigilancia exterior"')
         self.assertContains(response, 'data-other-cycle="true"')

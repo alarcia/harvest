@@ -25,7 +25,7 @@
 
 Amazon pickup points hold a parcel for a few days (about 3 at a Locker, 7 at a Counter), and the
 deadline hides in one of several emails. Amazon Vine adds another: each product must be reviewed,
-and the share reviewed in each six-month cycle decides the member's tier.
+and the share reviewed over the last 180 days decides the member's tier.
 
 Harvest reads those emails from a dedicated mailbox and draws each parcel on a calendar, from
 order to pickup, so the next trip is obvious at a glance. Each Vine product joins a review
@@ -49,9 +49,10 @@ backlog with its due date and a suggested draft, rewritten and published by hand
   estimate Amazon misses rides on today until the parcel arrives. Tapping a chip opens a card
   with the product photo, destination and pickup barcode. Desktop opens on the month; phones
   open on the fortnight as a vertical agenda and draw the month as colored dots.
-- **Reviews**: each product is due 14 days after it arrives. The review screen tracks the
-  current Vine cycle (share of orders reviewed against the 90% target, a daily goal from the
-  recent order pace) and flags reviews posted but not confirmed live after 7 days.
+- **Reviews**: each product is due 14 days after it arrives. The review screen tracks Vine's
+  rolling 180-day window against the 90% target, the 80% floor over the last 90 days with the
+  orders it still allows, and a daily goal to meet both in two weeks; it flags reviews posted
+  but not confirmed live after 7 days.
 - **Manual entry**: the + button adds a parcel no email announces; the Django admin repairs
   data and holds the personal settings (addresses, amounts), keeping them out of the code.
 
@@ -65,7 +66,7 @@ The calendar can show two alerts:
 - **Review confirmation missing**: a review marked as approved has not been matched to Amazon's
   confirmation email after 7 days. Amazon usually sends that email within a few days. This alert
   means the confirmation is missing, not necessarily that the review was never submitted. Reviews
-  marked as approved already count as written in the Vine cycle metrics. Check the mailbox and the
+  marked as approved already count as written in the Vine window metrics. Check the mailbox and the
   review's status on Amazon. If you know you completed it on time but Amazon will never send the
   confirmation (for example, because the listing was removed), press **«Marcar como publicada»** and
   confirm. Harvest marks that review as published without recording an Amazon confirmation date.
@@ -92,11 +93,12 @@ agents write most of the implementation, working from those decisions and the ru
 ## Versioning
 
 The version shows next to the brand and in a status bar at the foot of the screen
-(`Versión 1.11 · diciembre de 2026 · 07bdc5b`); hovering it shows the full commit hash and time.
+(`Versión 1.12 · diciembre de 2026 · 07bdc5b`); hovering it shows the full commit hash and time.
 The hash changes on every deploy, so the bar tells whether a change with no visible trace is live.
 
 | Version | Date           | Highlights                                                                       |
 | ------- | -------------- | -------------------------------------------------------------------------------- |
+| 1.12    | Dec 2026       | Reviews follow Vine's rolling 180-day window and its 80% floor                   |
 | 1.11    | Dec 2026       | Clearer missing review confirmation alert; mark a review published from it       |
 | 1.10    | Dec 2026       | Removed month calendar view; fortnight is now the default                        |
 | 1.9     | Dec 2026       | Automatic inbox sweep on app load, dismissable unparsed emails, version stamp    |
