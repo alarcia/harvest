@@ -93,7 +93,7 @@ agents write most of the implementation, working from those decisions and the ru
 ## Versioning
 
 The version shows next to the brand and in a status bar at the foot of the screen
-(`Versión 1.12 · diciembre de 2026 · 07bdc5b`); hovering it shows the full commit hash and time.
+(`Versión 1.12 · 8 de diciembre de 2026, 14:05 · 07bdc5b`), with the commit's day and time.
 The hash changes on every deploy, so the bar tells whether a change with no visible trace is live.
 
 | Version | Date           | Highlights                                                                       |
