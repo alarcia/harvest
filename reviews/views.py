@@ -299,7 +299,7 @@ def _window_stats(starts_on, ends_on, today):
 def reviews_list(request):
     """The reviews module's landing page: the current evaluation window —
     the orders of the last 180 days, all Amazon counts — by default: drafts
-    first (to edit and finish them), then urgent, then the plain backlog
+    first (to edit and finish them), then urgent (newest order first), then the plain backlog
     (earliest due date first), with the reviews written for that same window
     at the bottom. The backlog is only ever products he already has: a
     package still on its way, or still waiting at a counter, owes nothing yet.
@@ -348,8 +348,10 @@ def reviews_list(request):
     vine_borradores = sorted((r for r in vine_open if r.is_draft),
                              key=lambda r: _ordered_on(r, date.max))
     if is_current:
+        # Newest order first: the ones inside the 80% floor's days lead, and
+        # stay counted the longest.
         vine_vencidas = sorted((r for r in vine_pending if r.due_on and r.due_on <= today),
-                               key=_due_on)
+                               key=lambda r: (-r.package.ordered_on.toordinal(), r.due_on))
         vencidas_ids = {r.pk for r in vine_vencidas}
         vine_pendientes = sorted((r for r in vine_pending if r.pk not in vencidas_ids),
                                  key=_due_on)

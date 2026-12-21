@@ -1833,6 +1833,13 @@ class UrgentUncappedTests(TestCase):
         self.assertEqual(response.context["vencidas_count"], 5)
         self.assertEqual(Review.objects.vencidas(self.today).count(), 5)
 
+    def test_urgent_reviews_lead_with_the_newest_order(self):
+        older = _review_ordered(self.today - timedelta(days=120), due_on=self.today - timedelta(days=100))
+        newer = _review_ordered(self.today - timedelta(days=30), due_on=self.today - timedelta(days=5))
+
+        response = self.client.get(reverse("reviews_list"), HTTP_HX_REQUEST="true")
+        self.assertEqual(list(response.context["vencidas"]), [newer, older])
+
     def test_approving_review_directly_decrements_vencidas_count(self):
         items = [self._create_overdue_review(days_ago=5 - i, title=f"Item {i}") for i in range(5)]
         self.assertEqual(Review.objects.vencidas(self.today).count(), 5)
