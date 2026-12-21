@@ -11,7 +11,7 @@ from django.utils import timezone
 from packages.models import Package
 from packages.views import wants_fragment
 
-from .models import VINE_WINDOW_DAYS, Review, vine_window
+from .models import REVIEW_GRACE_DAYS, VINE_WINDOW_DAYS, Review, vine_window
 from .suggest import SuggestionUnavailable, is_configured, suggest_draft
 
 STATUS_LABELS = {
@@ -515,6 +515,18 @@ def _editor(request, review, title, rating, text, error=None):
         "stars": STAR_VALUES,
         "has_notes": bool(review.notes and review.notes.strip()),
         "error": error,
+    })
+
+
+def vine_rules(request):
+    """How Vine's bars work and how Harvest applies them — the reference for
+    when it's forgotten — swapped into the shared #modal slot from the stats
+    card. The numbers come from the constants the stats themselves use."""
+    return render(request, "reviews/_vine_rules.html", {
+        "window_days": VINE_WINDOW_DAYS,
+        "recent_days": RECENT_ORDERS_DAYS,
+        "goal_days": GOAL_HORIZON_DAYS,
+        "grace_days": REVIEW_GRACE_DAYS,
     })
 
 

@@ -1,0 +1,55 @@
+{% comment %}How Vine's bars work and how Harvest applies them, swapped into #modal from
+the stats card's "Cómo funciona" link: the reference for when it's forgotten. Amazon's
+rules as they stand from 6 Jan 2027; the day counts come from the view, so they follow
+the constants the stats use. Styled in _reviews.html, next to the stats card.{% endcomment %}
+<div class="modal-back" onclick="if (event.target === this) closeModal(this)">
+  <div class="modal-card vine-rules">
+    <button type="button" class="modal-x" aria-label="Cerrar" onclick="closeModal(this)">×</button>
+    <div class="modal-head"><h2>Cómo funciona Vine</h2></div>
+
+    <section>
+      <h3>Mínimo: 80 % de pedidos reseñados</h3>
+      <ul>
+        <li>Desde el 6 de enero de 2027 hay que tener reseñado al menos el 80 % de los pedidos en todo momento. Hasta entonces, el 60 %.</li>
+        <li>Por debajo, la cuenta queda en revisión (el «Vine Jail»): sigues teniendo acceso, pero desaparecen las recomendaciones y la cuenta puede cerrarse.</li>
+        <li>Para salir hay que estar por encima del 80 % dos semanas seguidas. Si no mejora, Amazon la cierra tras 30 días de seguimiento.</li>
+        <li class="vine-rules-harvest"><b>En Harvest:</b> casilla «{{ recent_days }} días», sobre los pedidos de los últimos {{ recent_days }} días. Dice cuántas reseñas faltan para el 80 % o cuántos pedidos puedes hacer sin bajar de él. Amazon habla de «pedidos recientes» y de «los últimos 3 meses»: los {{ recent_days }} días son nuestra lectura, la misma que usa Vine Helper.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>Nivel Oro: 90 % y 80 productos</h3>
+      <ul>
+        <li>Oro: hasta 8 productos al día, de cualquier valor. Plata: hasta 3 al día, de 95 € como máximo.</li>
+        <li>Para estar en Oro hacen falta 80 productos y el 90 % reseñado en los últimos {{ window_days }} días. Se evalúa cada día, así que se puede bajar a Plata en cualquier momento.</li>
+        <li class="vine-rules-harvest"><b>En Harvest:</b> casillas «Porcentaje», «Nivel Oro» y «Meta 90 %», sobre los últimos {{ window_days }} días. Harvest pide 80 reseñas, no 80 pedidos: es más prudente.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>Qué cuenta</h3>
+      <ul>
+        <li>Cada pedido cuenta por su fecha de pedido, y su reseña cuenta en el mismo periodo aunque la escribas después. A los {{ window_days }} días el pedido deja de contar, esté reseñado o no.</li>
+        <li>Los pedidos cancelados o devueltos no cuentan. Los que vienen de camino sí, pero no se pueden reseñar hasta que se entreguen.</li>
+        <li>Desde el 6 de enero de 2027, reseñar antes de que Amazon marque el pedido como entregado da un aviso la primera vez y cierra la cuenta la segunda.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>Plazo de cada producto</h3>
+      <ul>
+        <li>Amazon pide reseñar cada producto en los 30 días siguientes a recibirlo, y da por hecho que el envío tarda 7 días desde el pedido.</li>
+        <li>Se puede pedir una prórroga de 10 días a vine-support@amazon.com antes de que venza: una por producto y hasta 10 al año.</li>
+        <li class="vine-rules-harvest"><b>En Harvest:</b> la reseña sale como vencida {{ grace_days }} días después de recibir el producto, para ir con margen.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>Meta diaria y flechas</h3>
+      <ul>
+        <li class="vine-rules-harvest"><b>Meta:</b> reseñas al día para estar, dentro de {{ goal_days }} días, en el 90 % de los últimos {{ window_days }} y en el 80 % de los últimos {{ recent_days }}, la que pida más. Cuenta los pedidos que saldrán de cada periodo y los que harás al ritmo de los últimos 15 días, y no baja durante el día aunque vayas reseñando.</li>
+        <li class="vine-rules-harvest"><b>Flechas:</b> recorren periodos anteriores de {{ window_days }} días, saltándose los vacíos. Lo que hay en ellos ya no cuenta para Amazon, así que nada sale como urgente.</li>
+      </ul>
+    </section>
+  </div>
+</div>

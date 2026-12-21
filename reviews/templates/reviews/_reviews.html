@@ -657,6 +657,14 @@ section in place, no URL change.{% endcomment %}
       gap: .3rem;
     }
 
+    /* ---- Vine rules (modal, so styled outside .rev too) ---- */
+    .modal-card.vine-rules { max-width: 36rem; }
+    .vine-rules section + section { margin-top: .85rem; }
+    .vine-rules h3 { margin: 0 0 .3rem; font-size: .82rem; }
+    .vine-rules ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem;
+                     font-size: .8rem; line-height: 1.45; }
+    .vine-rules-harvest b { color: var(--accent); }
+
     /* ---- draft editor (modal, so styled outside .rev on purpose) ---- */
     /* Wider than a fact card and allowed to scroll: it holds ~1.000
        characters of writing, not five rows of dates. */
@@ -1037,6 +1045,16 @@ section in place, no URL change.{% endcomment %}
       transform: translateX(-50%);
       white-space: nowrap;
     }
+    /* Scoped under .rev-stats so the colour beats `.rev button`'s reset. */
+    .rev-stats .rev-stat-help {
+      align-self: flex-end;
+      display: inline-flex;
+      align-items: center;
+      gap: .3rem;
+      font-size: .72rem;
+      color: var(--accent);
+    }
+    .rev-stats .rev-stat-help:hover { text-decoration: underline; }
     .rev-stat-alert-strip {
       display: inline-flex;
       align-items: center;
@@ -1487,6 +1505,11 @@ section in place, no URL change.{% endcomment %}
               <span>⚠ Zona de riesgo Vine (&lt;80% en los últimos 90 días): necesitas {{ stats.needed_for_80 }} reseña{{ stats.needed_for_80|pluralize:"s" }} para superar el umbral de seguridad.</span>
             </div>
           {% endif %}
+
+          <button type="button" class="rev-stat-help"
+                  hx-get="{% url 'vine_rules' %}" hx-target="#modal" hx-swap="innerHTML">
+            <i class="fa-solid fa-circle-info" aria-hidden="true"></i> Cómo funciona
+          </button>
         </div>
       </details>
     </div>

@@ -1948,6 +1948,20 @@ class ReviewsSearchTests(TestCase):
         self.assertContains(response, 'data-other-cycle="true"')
 
 
+class VineRulesTests(TestCase):
+    def test_the_stats_card_links_to_it(self):
+        response = self.client.get(reverse("reviews_list"), HTTP_HX_REQUEST="true")
+        self.assertContains(response, f'hx-get="{reverse("vine_rules")}"')
+
+    def test_it_explains_both_bars_with_the_numbers_harvest_uses(self):
+        response = self.client.get(reverse("vine_rules"), HTTP_HX_REQUEST="true")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Cómo funciona Vine")
+        self.assertContains(response, "casilla «90 días», sobre los pedidos de los últimos 90 días")
+        self.assertContains(response, "el 90 % reseñado en los últimos 180 días")
+        self.assertContains(response, "vencida 14 días después")
+
+
 class ReviewModelPropertyTests(TestCase):
     def test_is_draft_property(self):
         # DRAFT status is always draft
