@@ -1571,6 +1571,17 @@ class WindowStatsTests(TestCase):
         stats = self._stats()
         self.assertEqual(stats["orders_count"], 1)
 
+    def test_window_stats_leave_out_reviews_without_order_day(self):
+        pkg = _package(ordered_on=self.today, is_vine=True)
+        Review.objects.create(package=pkg, product_title="Dated", status=Review.Status.PENDING)
+        undated = _package(is_vine=True, state=Package.State.DELIVERED)
+        for package in (undated, None):
+            Review.objects.create(package=package, product_title="Undated",
+                                  status=Review.Status.PUBLISHED, published_on=self.today)
+
+        stats = self._stats()
+        self.assertEqual((stats["orders_count"], stats["reviews_count"]), (1, 0))
+
     def test_window_stats_percentages_and_colors(self):
         # 10 recent orders, 2 reviews => 20% (<30% -> danger)
         for i in range(10):

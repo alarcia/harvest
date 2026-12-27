@@ -117,25 +117,18 @@ def _gamification_status(today_reviews, today_target):
 
 def _window_counts(starts_on, ends_on):
     """(orders, written reviews) for the orders placed between the two days,
-    as Amazon counts them: Vine packages not cancelled or returned, plus the
-    written package-less rows filed there — never fewer orders than reviews."""
-    vine_packages = Package.objects.filter(
+    as Amazon counts them: Vine packages not cancelled or returned. Reviews
+    whose order day is unknown (from before Harvest) are left out: filed by
+    their publication day, they would inflate the share."""
+    orders = Package.objects.filter(
         is_vine=True,
         ordered_on__gte=starts_on,
         ordered_on__lte=ends_on,
-    ).exclude(state__in=[Package.State.CANCELLED, Package.State.RETURNED]).count()
-
-    package_less = Review.objects.filter(
-        package__isnull=True,
-    ).written().in_window(starts_on, ends_on).count()
-
-    written_reviews = (
-        Review.objects.vine(include_non_vine=False)
-        .written()
-        .in_window(starts_on, ends_on)
-        .count()
+    ).exclude(state__in=[Package.State.CANCELLED, Package.State.RETURNED])
+    written = orders.filter(
+        review__status__in=[Review.Status.APPROVED, Review.Status.PUBLISHED],
     )
-    return max(vine_packages + package_less, written_reviews), written_reviews
+    return orders.count(), written.count()
 
 
 # Amazon's 80% floor applies to "recent orders", which its own account
@@ -168,9 +161,9 @@ def _window_stats(starts_on, ends_on, today):
     """Computes Amazon Vine evaluation metrics for the given window.
 
     Always strictly Vine-scoped (ignores the non-vine toggle):
-    - orders_count: Vine packages ordered inside the window, plus historical
-      package-less reviews in the window (guaranteed >= written_reviews).
-    - reviews_count: Written (approved or published) Vine reviews in the window.
+    - orders_count: Vine packages ordered inside the window.
+    - reviews_count: How many of those orders have a written (approved or
+      published) review.
     - pct: Percentage of reviewed orders (0-100%).
     - pct_class: 'danger' (<30%), 'warning' (<80%), 'success' (>=90%), or 'neutral'.
     - gold_achieved: True if reviews_count >= 80 and pct >= 90.
