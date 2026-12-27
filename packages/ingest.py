@@ -32,6 +32,9 @@ Rules that matter:
   the package enters Harvest — in_transit, with the arrival it prints. It only
   ever goes out for Vine, so it flags Vine outright, with no total to read it
   from.
+- An "Enviado" with no "Pedido" before it also stands in as the order day:
+  without one the reviews page hides the package's review. A "Pedido" that
+  turns up later overwrites it with the real day.
 - An order of several products is never Vine, whatever it cost: Vine items are
   requested one at a time. The order still becomes one row here — how many
   boxes it ships in is the later "Enviado" emails' news, not this one's.
@@ -216,6 +219,14 @@ def _find_packages(parsed):
     if ids:
         return list(Package.objects.filter(order_id__in=ids))
     return []
+
+
+def _missing_order_day(pkg, sent_on):
+    """The order day for a package whose own "Pedido" never arrived: the one
+    another box of the same order already has, or else the day it shipped."""
+    known = Package.objects.filter(order_id=pkg.order_id, ordered_on__isnull=False)
+    sibling = known.first() if pkg.order_id else None
+    return sibling.ordered_on if sibling else sent_on
 
 
 def _find_all_packages(parsed, point):
@@ -722,6 +733,7 @@ def _apply(parsed):
                     pkg.state = Package.State.LAST_MILE
             else:
                 pkg.shipped_on = pkg.shipped_on or sent_on
+                pkg.ordered_on = pkg.ordered_on or _missing_order_day(pkg, sent_on)
 
             if parsed.shipment_id and (not pkg.order_id or pkg.order_id in order_ids):
                 pkg.shipment_id = parsed.shipment_id
@@ -804,6 +816,7 @@ def _apply(parsed):
                 pkg.state = Package.State.LAST_MILE
         else:
             pkg.shipped_on = pkg.shipped_on or sent_on
+            pkg.ordered_on = pkg.ordered_on or _missing_order_day(pkg, sent_on)
         if parsed.shipment_id:
             pkg.shipment_id = parsed.shipment_id
         if parsed.item_id and not pkg.item_id:

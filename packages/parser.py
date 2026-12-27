@@ -523,7 +523,7 @@ def _addressee(msg, lines):
     guess when all that's there is a bare address (the field stays editable,
     and a wrong name at the counter is worse than none)."""
     raw = _forwarded_header(lines, "To") or msg.get("To", "")
-    # Hand-forwards split "To: Javier Alarcia <jabogood@gmail.com>" across
+    # Hand-forwards split "To: Javier Alarcia <javier@example.invalid>" across
     # lines: the display name arrives with a dangling "<".
     display = raw.split("<")[0].strip().strip('"')
     if not display or "@" in display:

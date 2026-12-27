@@ -53,7 +53,7 @@ _PEPE_SIGNATURE = ("Juguetes Pepe y Dalda // c/Regència d'Urgell, 17 "
 
 
 def _pepe_email(subject, body_line, *, forwarded=True,
-                to="Javier Alarcia <jabogood@gmail.com>",
+                to="Javier Alarcia <javier@example.invalid>",
                 signature=_PEPE_SIGNATURE):
     """A Pepe y Dalda notice, shaped like the real one (fixture 142).
 
@@ -733,13 +733,13 @@ class ParseEmailTests(SimpleTestCase):
 
     def test_store_reception_without_a_name_leaves_the_recipient_empty(self):
         # A bare address is not a name: better an empty field (editable, and
-        # the card simply drops the row) than asking for "Jabogood" at the
+        # the card simply drops the row) than asking for "Javier99" at the
         # counter.
         parsed = parse_email(_pepe_email(
             "Recepción carta",
             "Hola: Hemos recibido 1 carta para ti.",
             forwarded=False,
-            to="jabogood@example.com",
+            to="javier99@example.invalid",
         ))
         self.assertIsNone(parsed.recipient)
         self.assertEqual(parsed.item_kind, "letter")
