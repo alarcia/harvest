@@ -766,7 +766,7 @@ chip behind the open card stops lying.{% endcomment %}
     </div>
     <div class="cal-legend">
       <span class="lg"><i class="sw dot amazon"></i>Amazon</span>
-      <span class="lg"><i class="sw dot pepe"></i>Pepe y Dalda</span>
+      {% if shop %}<span class="lg"><i class="sw dot pepe"></i>{{ shop.label }}</span>{% endif %}
       <span class="lg"><i class="sw dot store"></i>Otros</span>
     </div>
     <nav class="cal-nav" aria-label="Navegación temporal">

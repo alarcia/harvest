@@ -13,6 +13,8 @@
 
   <p align="center"><strong>A self-hosted app that turns parcel notification emails into a mobile calendar of what's arriving, waiting, and about to expire, and a to-do list of the product reviews still owed</strong></p>
 
+  <p><a href="https://harvest-demo.alarcia.dev"><strong>Try the live demo</strong></a> (in Spanish, no account needed)</p>
+
   <p>
     <img width="64%" alt="Harvest calendar, fortnight view on desktop" src="assets/screenshot_desktop.png" />
     &emsp;
@@ -75,7 +77,8 @@ The calendar can show two alerts:
 
 - **Django + SQLite**: server-rendered templates with HTMX swaps, so no JavaScript build step.
   Django because it is opinionated: fewer ways to write the same thing keep the code predictable.
-  SQLite because the load is trivial and the database is one file, shared by both containers.
+  SQLite because the load is trivial and the database is one file, shared by the web and ingest
+  containers.
 - **IMAP with an App Password** rather than the Gmail API, which in Testing mode expires refresh
   tokens weekly and needs a restricted-scope security assessment to publish. The mailbox is
   dedicated, so a leaked password exposes only parcel emails. `BeautifulSoup` + `dateparser`
@@ -83,6 +86,27 @@ The calendar can show two alerts:
 - **Docker on a Raspberry Pi**, published through a Cloudflare Tunnel and gated by Cloudflare
   Access, so the app needs no login code beyond the Django admin's. GitHub Actions builds the
   ARM64 image, runs the tests inside it and deploys that same image.
+
+## Public demo
+
+[harvest-demo.alarcia.dev](https://harvest-demo.alarcia.dev) is the same image with
+`HARVEST_DEMO=True`: a landing page at `/` and the app at `/demo/`, over invented parcels and
+reviews dated around the current day. Each request runs in a transaction that is rolled back, so
+the real views answer every button and nothing a visitor does is kept. It has a container of its
+own (`demo` in `docker-compose.yml`) with no mailbox, keys, admin or access to the real database.
+
+Opening the private instance without a session leads to the landing page, through a Cloudflare
+redirect rule, which runs before Access and is included in the free plan. It answers with a 302,
+because browsers remember a 301 and would skip the calendar even with a session:
+
+```
+http.host eq "harvest.alarcia.dev" and http.request.uri eq "/" and not http.cookie contains "CF_Authorization="
+```
+
+The landing page's «Entrar» link opens `/?entrar`, which the rule lets through to the login.
+
+To run the demo locally, use `HARVEST_DEMO=True uv run python manage.py migrate` and then the same
+with `runserver`. It keeps its own database in `/tmp`.
 
 ## How it was built
 
@@ -93,11 +117,12 @@ agents write most of the implementation, working from those decisions and the ru
 ## Versioning
 
 The version shows next to the brand and in a status bar at the foot of the screen
-(`Versión 1.12 · 8 de diciembre de 2026, 14:05 · 07bdc5b`), with the commit's day and time.
+(`Versión 2.0 · 1 de enero de 2027, 19:55 · d2c702a`), with the commit's day and time.
 The hash changes on every deploy, so the bar tells whether a change with no visible trace is live.
 
 | Version | Date           | Highlights                                                                       |
 | ------- | -------------- | -------------------------------------------------------------------------------- |
+| 2.0     | Jan 2027       | Public landing page and a read-only demo with sample data                        |
 | 1.12    | Dec 2026       | Reviews follow Vine's rolling 180-day window and its 80% floor                   |
 | 1.11    | Dec 2026       | Clearer missing review confirmation alert; mark a review published from it       |
 | 1.10    | Dec 2026       | Removed month calendar view; fortnight is now the default                        |

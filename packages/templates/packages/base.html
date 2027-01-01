@@ -249,6 +249,16 @@
     .app-topbar .sync[disabled] { color: var(--accent); opacity: .65; cursor: default; }
     .app-topbar .sync.htmx-request .ico { animation: spin .9s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    /* The public demo's way back to its landing page. */
+    .app-topbar .demo-link {
+      padding: .3rem .75rem;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--fg);
+      font-size: .75rem;
+      white-space: nowrap;
+    }
     /* The sweep's answer: a toast, floated over the bottom of the screen and
        never a tap target. It lives in the topbar's markup (that's where htmx
        swaps it in, next to the button that asked) but is taken out of the flow

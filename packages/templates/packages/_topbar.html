@@ -16,16 +16,23 @@ Lives outside #app-view, so switching sections never re-fetches this.{% endcomme
       <span class="ico">📅</span><span class="label">Calendario</span>
     </a>
     {% include "packages/_reviews_nav_link.html" with nav_id="nav-reviews-top" %}
-    <a class="nav-link external" href="/admin/" target="_blank" rel="noopener"
+    {% comment %}The public demo (demo/) serves no admin, and has a landing
+    page to go back to in place of the mailbox and add buttons.{% endcomment %}
+    {% url 'admin:index' as admin_url %}{% url 'landing' as landing_url %}
+    {% if admin_url %}<a class="nav-link external" href="{{ admin_url }}" target="_blank" rel="noopener"
        aria-label="Panel de administración" title="Panel de administración">
       <span class="ico">🪄</span><span class="label">Admin ↗</span>
-    </a>
+    </a>{% endif %}
     <a class="nav-link external" href="https://www.amazon.es/vine/vine-items?queue=potluck&amp;nodl=1"
        target="_blank" rel="noopener" aria-label="Ir a Amazon Vine" title="Ir a Amazon Vine (Para ti)">
       <span class="ico">🌿</span><span class="label">Vine ↗</span>
     </a>
   </span>
   <span class="right">
+    {% if landing_url %}
+      <span id="ingest-status" class="ingest-status" role="status" aria-live="polite"></span>
+      <a class="demo-link" href="{{ landing_url }}">Demo · ¿Qué es Harvest?</a>
+    {% else %}
     {% comment %}Where a manual sweep's answer lands ("2 correos nuevos"): next to
     the button in the markup, drawn as a toast at the foot of the screen (see
     .ingest-status), so no message length can ever squeeze the nav pills.{% endcomment %}
@@ -48,5 +55,6 @@ Lives outside #app-view, so switching sections never re-fetches this.{% endcomme
             hx-disabled-elt="this"
             aria-label="Procesar correos ahora"><span class="ico"><i class="fa-solid fa-arrows-rotate"></i></span></button>
     <a class="add" href="{% url 'add_package' %}" aria-label="Añadir paquete"><span class="ico"><i class="fa-solid fa-plus"></i></span></a>
+    {% endif %}
   </span>
 </header>

@@ -66,3 +66,27 @@ services:
       GMAIL_TRASH_PROCESSED: ${GMAIL_TRASH_PROCESSED:-true}
     volumes:
       - ${HOST_DB_PATH}:/app/data
+
+  # Public demo (README, "Public demo"): open to anyone, so it gets no volume,
+  # mailbox or keys, and a network of its own. On the shared one it could reach
+  # `web`, which asks for no login once past Cloudflare.
+  demo:
+    image: ghcr.io/alarcia/harvest:latest
+    container_name: harvest-demo
+    restart: unless-stopped
+    user: "${DEPLOY_UID}:${DEPLOY_GID}"
+    ports:
+      - "127.0.0.1:8001:8000"
+    environment:
+      HARVEST_DEMO: "True"
+      # Public on purpose: the demo has no users or sessions to protect. Never
+      # put the real key here.
+      DJANGO_SECRET_KEY: harvest-public-demo
+      DJANGO_DEBUG: "False"
+      DJANGO_ALLOWED_HOSTS: harvest-demo.alarcia.dev
+      TZ: Europe/Madrid
+    networks:
+      - demo
+
+networks:
+  demo:

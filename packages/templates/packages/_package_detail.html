@@ -92,9 +92,9 @@
     {% endcomment %}
     {% if closed_days %}
       {% if closed_today %}
-        <p class="modal-note warn">⚠ Hoy es lunes: Pepe y Dalda está cerrado.</p>
+        <p class="modal-note warn">⚠ Hoy es lunes: {{ point_label }} está cerrado.</p>
       {% else %}
-        <p class="modal-note">Pepe y Dalda cierra {{ closed_days }}.</p>
+        <p class="modal-note">{{ point_label }} cierra {{ closed_days }}.</p>
       {% endif %}
     {% endif %}
     {% if package.barcode_url and package.state != "picked_up" and package.state != "delivered" %}

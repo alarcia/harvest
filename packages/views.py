@@ -105,6 +105,8 @@ def home(request):
         "stuck_reviews": Review.objects.stuck_approved(today)
                                        .select_related("package")
                                        .order_by("approved_on", "created_at"),
+        # Named in the legend as the user calls it; there is only one.
+        "shop": PickupPoint.objects.filter(kind=PickupPoint.Kind.PEPE_Y_DALDA).first(),
         # The reviews nav pill's nag badge — same query on both pages.
         "vencidas_count": Review.objects.vencidas(today).count(),
         # Direction of travel decides the swap animation; no direction = fade.

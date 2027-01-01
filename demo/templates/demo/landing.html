@@ -1,0 +1,201 @@
+{% extends "packages/base.html" %}
+{% load static %}
+
+{% block title %}Harvest · Tus paquetes en un calendario{% endblock %}
+{% block body_class %}landing-page{% endblock %}
+
+{% block body %}
+<style>
+  .landing {
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 0 1.25rem;
+  }
+  .landing a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .l-top { display: flex; align-items: center; justify-content: space-between; padding: 1.1rem 0; }
+  .l-brand { display: flex; align-items: center; gap: .5rem; font-size: 1.25rem; font-weight: 700; letter-spacing: -.02em; }
+  .l-brand img { height: 1.75rem; }
+  .l-top a { color: var(--fg); padding: .5rem 0; }
+
+  .l-hero { display: grid; gap: 3rem; padding: 2.5rem 0 4rem; }
+  .landing h1 {
+    margin: 0 0 1.25rem;
+    font: 600 clamp(2.9rem, 11vw, 5.25rem)/1.08 var(--serif);
+    letter-spacing: -.035em;
+    text-wrap: balance;
+  }
+  .l-lead { margin: 0 0 1.75rem; max-width: 34rem; font-size: 1.15rem; line-height: 1.6; }
+  .l-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .9rem 1.5rem; margin: 0 0 .9rem; }
+  .l-go {
+    padding: .85rem 1.5rem;
+    border-radius: 8px;
+    background: var(--fg);
+    color: var(--bg);
+    font-size: 1.05rem;
+    transition: transform .15s ease;
+  }
+  .l-go:hover { text-decoration: none; transform: translateY(-2px); }
+  .l-code { color: var(--fg); text-decoration: underline; text-underline-offset: .25em; }
+  .l-fine { margin: 0; color: var(--muted); font-size: .9rem; }
+
+  /* The trick in one picture: the phrases marked in an airmail letter are the
+     chips pinned to the calendar leaves under it, in the app's own grammar. */
+  .l-trick { margin: 0; }
+  .l-letter {
+    position: relative;
+    z-index: 1;
+    padding: 1.25rem 1.4rem 1.4rem;
+    border: 10px solid;
+    border-image: repeating-linear-gradient(-45deg,
+      var(--danger) 0 12px, var(--card) 12px 22px, var(--amazon) 22px 34px, var(--card) 34px 44px) 10;
+    background: var(--card);
+    box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .55);
+    transform: rotate(-1.6deg);
+    animation: l-letter .6s cubic-bezier(.2, .9, .3, 1) both;
+  }
+  .l-letter p { margin: 0; line-height: 1.75; }
+  .l-letter .from { color: var(--muted); font-size: .82rem; }
+  .l-letter .subject { margin: .1rem 0 .6rem; font: 600 1.3rem/1.3 var(--serif); }
+  .l-letter mark {
+    padding: 0 .1em .1em;
+    color: inherit;
+    font-weight: 600;
+    background: linear-gradient(var(--ink), var(--ink)) 0 100% / 100% 3px no-repeat;
+    animation: l-mark .45s ease-out both;
+  }
+  .l-letter .where { --ink: var(--amazon); animation-delay: .55s; }
+  .l-letter .until { --ink: var(--danger); animation-delay: .85s; }
+  .l-leaves {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: .5rem;
+    margin: -.9rem 0 0;
+    padding: 0 .4rem;
+    list-style: none;
+  }
+  .l-leaves li {
+    min-height: 10.5rem;
+    padding: 2rem .4rem .5rem;
+    border: 1px solid var(--border);
+    border-radius: 0 0 6px 6px;
+    background: var(--card);
+    text-align: center;
+  }
+  .l-leaves .dow { display: block; color: var(--muted); font-size: .78rem; }
+  .l-leaves .num { display: block; font: 600 2.6rem/1.15 var(--serif); }
+  .l-leaves .last .num { color: var(--danger); }
+  .l-chip {
+    display: block;
+    margin-top: .35rem;
+    padding: .25rem .2rem;
+    border: 1.5px solid transparent;
+    border-radius: 6px;
+    font-size: .8rem;
+    font-weight: 700;
+    line-height: 1.25;
+    animation: l-chip .4s cubic-bezier(.2, 1.5, .4, 1) both;
+  }
+  .l-chip.ready { background: var(--amazon); color: var(--card); animation-delay: 1.1s; }
+  .l-chip.due { background: var(--danger); color: var(--card); animation-delay: 1.25s; }
+  .l-chip.leaves { border: 1.5px dashed var(--danger); color: var(--danger); animation-delay: 1.4s; }
+  @keyframes l-letter { from { opacity: 0; transform: translateY(-24px) rotate(1.5deg); } }
+  @keyframes l-mark { from { background-size: 0 3px; } }
+  @keyframes l-chip { from { opacity: 0; transform: scale(1.5) rotate(-6deg); } }
+
+  .l-shots { position: relative; display: block; padding-bottom: 2.5rem; }
+  .l-shots img { display: block; border: 1px solid var(--border); background: var(--card); }
+  .l-shots .wide { width: 100%; height: auto; border-radius: 12px; }
+  .l-shots .phone {
+    position: absolute;
+    right: 4%;
+    bottom: 0;
+    width: 21%;
+    height: auto;
+    border-radius: 16px;
+    box-shadow: 0 20px 45px -18px rgba(0, 0, 0, .5);
+  }
+
+  .l-parts { display: grid; gap: 2rem 2.5rem; padding: 4rem 0; }
+  .l-parts section { border-top: 3px solid var(--fg); padding-top: .9rem; }
+  .landing h2 { margin: 0 0 .5rem; font: 600 1.55rem/1.2 var(--serif); letter-spacing: -.01em; }
+  .l-parts p { margin: 0; line-height: 1.65; }
+  .l-foot { padding: 1.5rem 0 2.5rem; border-top: 1px solid var(--border); color: var(--muted); font-size: .9rem; }
+  .l-foot p { margin: 0; }
+  .l-foot a { color: var(--fg); text-decoration: underline; text-underline-offset: .2em; }
+
+  @media (min-width: 700px) {
+    .l-parts { grid-template-columns: 1fr 1fr; }
+  }
+  @media (min-width: 980px) {
+    .l-hero { grid-template-columns: 1.05fr 1fr; align-items: center; gap: 4.5rem; padding: 3.5rem 0 5.5rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .landing * { animation: none !important; transition: none !important; }
+  }
+</style>
+<div class="landing">
+  <header class="l-top">
+    <span class="l-brand"><img src="{% static 'packages/logo.png' %}" alt=""><span>Harvest<span class="accent">.</span></span></span>
+    {% comment %}The query string is what tells Cloudflare's redirect rule
+    (README, "Public demo") to let this one through to the login.{% endcomment %}
+    <a href="https://harvest.alarcia.dev/?entrar">Entrar</a>
+  </header>
+
+  <main>
+    <div class="l-hero">
+      <div>
+        <h1>Tus paquetes también caducan</h1>
+        <p class="l-lead">Un Amazon Locker guarda un paquete unos tres días, y la fecha límite llega en uno de los muchos correos del pedido. Harvest lee esos correos y dibuja en un calendario qué está de camino, qué puedes recoger y qué está a punto de irse.</p>
+        <p class="l-actions">
+          <a class="l-go" href="{% url 'home' %}">Probar la demo</a>
+          <a class="l-code" href="https://github.com/alarcia/harvest">Ver el código en GitHub</a>
+        </p>
+        <p class="l-fine">Sin registro y con datos inventados. Puedes tocarlo todo, porque nada se guarda.</p>
+      </div>
+
+      <figure class="l-trick" aria-label="Un correo de Amazon y las marcas que deja en el calendario">
+        <div class="l-letter">
+          <p class="from">De: Amazon.es</p>
+          <p class="subject">Paquete listo para recogida</p>
+          <p>Tu paquete <mark class="where">ya está en el Amazon Locker</mark> de Moncloa. El código de recogida es 482913. Recógelo <mark class="until">antes del 12 de junio</mark>.</p>
+        </div>
+        <ol class="l-leaves">
+          <li><span class="dow">martes</span><span class="num">9</span><span class="l-chip ready">Listo</span></li>
+          <li><span class="dow">miércoles</span><span class="num">10</span></li>
+          <li class="last"><span class="dow">jueves</span><span class="num">11</span><span class="l-chip due">Último día</span></li>
+          <li><span class="dow">viernes</span><span class="num">12</span><span class="l-chip leaves">Se va</span></li>
+        </ol>
+      </figure>
+    </div>
+
+    <a class="l-shots" href="{% url 'home' %}" aria-label="Abrir la demo">
+      <img class="wide" width="2560" height="1600" src="{% static 'demo/screenshot_desktop.png' %}" alt="Calendario de Harvest en un ordenador, con dos semanas de paquetes" loading="lazy">
+      <img class="phone" width="824" height="1830" src="{% static 'demo/screenshot_mobile.png' %}" alt="El mismo calendario en un móvil, como agenda" loading="lazy">
+    </a>
+
+    <div class="l-parts">
+      <section>
+        <h2>El calendario</h2>
+        <p>Dos semanas de un vistazo. Cada paquete cambia de aspecto según avanza: pedido, enviado, en reparto, listo y último día. Al tocarlo ves el código de recogida, el punto en el mapa y hasta cuándo te lo guardan.</p>
+      </section>
+      <section>
+        <h2>Los correos</h2>
+        <p>Harvest revisa un buzón dedicado cada diez minutos y une todos los correos del mismo paquete. Si llega uno que no entiende, lo avisa en el calendario en lugar de inventarse una fecha.</p>
+      </section>
+      <section>
+        <h2>Las reseñas</h2>
+        <p>Amazon Vine envía productos a cambio de reseñas. Harvest lleva la cuenta de las que debes, calcula cuántas necesitas al día para conservar tu nivel y te sugiere un borrador que reescribes y publicas tú.</p>
+      </section>
+      <section>
+        <h2>Por dentro</h2>
+        <p>Django, SQLite y HTMX, con las páginas montadas en el servidor y sin compilar JavaScript. Funciona en una Raspberry Pi, detrás de un túnel de Cloudflare, y cada cambio se prueba y se despliega solo desde GitHub.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="l-foot">
+    <p>Un proyecto de <a href="https://github.com/alarcia">alarcia</a>. Amazon y Amazon Vine son marcas de Amazon, que no tiene relación con Harvest.</p>
+  </footer>
+</div>
+{% endblock %}

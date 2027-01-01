@@ -3,10 +3,12 @@
 Self-hosted Django app that turns parcel notification emails into a mobile pickup calendar, plus a product-review tracker.
 - `packages/`: IMAP ingestion (`ingest.py`), pure email parser (`parser.py`), calendar (`calendar.py`) and the page shell both apps extend (`base.html`).
 - `reviews/`: review backlog and editor; `suggest.py` fetches suggested drafts (`SUGGEST_*` in `.env`).
+- `demo/`: public landing page and read-only demo of both apps over sample data (`sample.py`); takes over the URLs when `HARVEST_DEMO=True`.
 
 ## Commands
 - Setup: `uv sync`, then `cp -n .env.example .env` and keep `DJANGO_DEBUG=True` (without it Django refuses to start or the tests get 301s).
 - Run: `uv run python manage.py runserver`. Mailbox: `uv run python manage.py ingest` (also `imap_check`, `imap_dump`, `reprocess`).
+- Demo: `HARVEST_DEMO=True uv run python manage.py migrate`, then the same with `runserver`; landing at `/`, app at `/demo/`, its own database in `/tmp`.
 - Test: `uv run python manage.py test`; one class: `uv run python manage.py test reviews.tests.ReviewsListViewTests`.
 
 ## Decisions

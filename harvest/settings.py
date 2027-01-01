@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'packages',
     'reviews',
+    'demo',
 ]
 
 MIDDLEWARE = [
@@ -220,9 +221,22 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+# The landing page (demo/) shows the README's own screenshots.
+STATICFILES_DIRS = [('demo', BASE_DIR / 'assets')]
 
 STORAGES = {
     'staticfiles': {
         'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
     },
 }
+
+
+# Public demo (demo/): a landing page, and the app over sample data with no
+# admin. Whatever the environment says, it never gets the real database (the
+# sample data replaces what it finds), the mailbox or the suggestion service.
+if os.environ.get('HARVEST_DEMO') == 'True':
+    ROOT_URLCONF = 'demo.urls'
+    MIDDLEWARE.append('demo.middleware.DemoMiddleware')
+    DATABASES['default']['NAME'] = '/tmp/harvest-demo.sqlite3'
+    GMAIL_IMAP_USER = ''
+    SUGGEST_API_URL = SUGGEST_API_KEY = SUGGEST_MODEL = 'demo'

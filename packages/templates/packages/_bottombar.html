@@ -9,10 +9,11 @@ and hidden on desktop, keeping the topbar airy on small screens.{% endcomment %}
     <span class="ico">📅</span><span class="label">Calendario</span>
   </a>
   {% include "packages/_reviews_nav_link.html" with nav_id="nav-reviews-bottom" %}
-  <a class="nav-link external" href="/admin/" target="_blank" rel="noopener"
+  {% url 'admin:index' as admin_url %}
+  {% if admin_url %}<a class="nav-link external" href="{{ admin_url }}" target="_blank" rel="noopener"
      aria-label="Panel de administración" title="Panel de administración">
     <span class="ico">🪄</span><span class="label">Admin ↗</span>
-  </a>
+  </a>{% endif %}
   <a class="nav-link external" href="https://www.amazon.es/vine/vine-items?queue=potluck&amp;nodl=1"
      target="_blank" rel="noopener" aria-label="Ir a Amazon Vine" title="Ir a Amazon Vine (Para ti)">
     <span class="ico">🌿</span><span class="label">Vine ↗</span>

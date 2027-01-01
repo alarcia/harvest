@@ -3108,7 +3108,7 @@ class CalendarViewTests(TestCase):
 
     def _pepe_waiting(self, arrived_days_ago=2):
         shop = self._point("Juguetes Pepe y Dalda · c/Regència d'Urgell, 17",
-                           PickupPoint.Kind.PEPE_Y_DALDA)
+                           PickupPoint.Kind.PEPE_Y_DALDA, display_name="Pepe y Dalda")
         return Package.objects.create(
             pickup_point=shop, state=Package.State.AWAITING_PICKUP,
             description="Carta para Marina", recipient="Marina",
