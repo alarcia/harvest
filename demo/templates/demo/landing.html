@@ -4,6 +4,15 @@
 {% block title %}Harvest · Tus paquetes en un calendario{% endblock %}
 {% block body_class %}landing-page{% endblock %}
 
+{% block head %}
+  {# Link previews need absolute URLs. #}
+  <meta name="description" content="Harvest lee los correos de tus paquetes y dibuja en un calendario qué está de camino, qué puedes recoger y qué está a punto de irse.">
+  <meta property="og:title" content="Harvest · Tus paquetes en un calendario">
+  <meta property="og:description" content="Harvest lee los correos de tus paquetes y dibuja en un calendario qué está de camino, qué puedes recoger y qué está a punto de irse.">
+  <meta property="og:url" content="https://harvest-demo.alarcia.dev/">
+  <meta property="og:image" content="https://harvest-demo.alarcia.dev{% static 'demo/og.png' %}">
+{% endblock %}
+
 {% block body %}
 <style>
   .landing {

@@ -2,6 +2,7 @@ from datetime import date, timedelta
 from unittest.mock import patch
 
 from django.conf import settings
+from django.contrib.staticfiles import finders
 from django.test import TestCase, override_settings
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
@@ -46,6 +47,17 @@ class DemoTests(TestCase):
         for url in urls:
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_the_landing_has_a_link_preview(self):
+        html = self.client.get("/").content.decode()
+        for tag in ('name="description"', 'property="og:title"', 'property="og:description"',
+                    'property="og:url"'):
+            self.assertIn(f"<meta {tag} content=", html)
+        self.assertIn('<meta property="og:image" content='
+                      '"https://harvest-demo.alarcia.dev/static/demo/og.png">', html)
+        with open(finders.find("demo/og.png"), "rb") as image:
+            header = image.read(24)
+        self.assertEqual((int.from_bytes(header[16:20]), int.from_bytes(header[20:])), (1200, 630))
 
     def test_sample_data_follows_the_calendar(self):
         self.client.get("/")
