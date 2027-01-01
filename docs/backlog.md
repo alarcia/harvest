@@ -17,3 +17,8 @@
 - What: Offer the public landing page (link preview included) and the demo in English as well as Spanish. The private app stays in Spanish for now. The landing page has its own template, but the demo renders the app's own templates and labels, with no translation support yet, so those texts must become translatable without changing what the private app shows; the sample data needs English too. Details are open, such as how a visitor gets or picks the language: discuss them with the user before implementing.
 - Size: large change; the landing page alone is a small one and can go first.
 - Defer: cheap, because no other work depends on it, though every new text in the app adds to what must be translated.
+
+### Assign reviews to J or M
+- What: Let each review be tagged as J or M with a distinct color, and add a pill selector to show all reviews or only the ones assigned to either person.
+- Size: medium change.
+- Defer: cheap, because no other work depends on it.
