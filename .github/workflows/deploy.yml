@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-  # Manual run, to apply a changed SUGGEST_* value without pushing anything.
+  # Manual run, to apply a change in the Pi's .env without pushing anything.
   workflow_dispatch:
 
 jobs:
@@ -71,27 +71,7 @@ jobs:
       # The compose file and its .env live on the Pi in ~/harvest-deploy.
       # ~/harvest is the data directory, mounted into the containers, so it must
       # not hold the .env.
-      # SUGGEST_* set in GitHub (variable or secret) override the Pi's .env;
-      # unset ones are not exported, so the .env value stays.
-      # shortcut: the override lives in the container, so a manual `docker compose
-      # up -d` on the Pi goes back to the .env; write it there if that bites.
+      # The key can only run /usr/local/bin/ci-deploy on the Pi, which pulls and
+      # restarts this project: nothing can be sent, so SUGGEST_* go in that .env.
       - name: Deploy
-        env:
-          SUGGEST_API_URL: ${{ vars.SUGGEST_API_URL || secrets.SUGGEST_API_URL }}
-          SUGGEST_API_KEY: ${{ secrets.SUGGEST_API_KEY }}
-          SUGGEST_MODEL: ${{ vars.SUGGEST_MODEL || secrets.SUGGEST_MODEL }}
-          SUGGEST_API_HEADERS: ${{ vars.SUGGEST_API_HEADERS || secrets.SUGGEST_API_HEADERS }}
-        run: |
-          {
-            for name in SUGGEST_API_URL SUGGEST_API_KEY SUGGEST_MODEL SUGGEST_API_HEADERS; do
-              # %q keeps multi-line headers and special characters intact.
-              if [ -n "${!name}" ]; then printf 'export %s=%q\n' "$name" "${!name}"; fi
-            done
-            cat << 'EOF'
-          set -e
-          cd ~/harvest-deploy
-          docker compose pull
-          docker compose up -d --remove-orphans
-          docker image prune -f
-          EOF
-          } | ssh pi-deploy bash -s
+        run: ssh pi-deploy harvest
