@@ -4,7 +4,7 @@ When editable (pending or draft), it provides two segmented tabs:
   "Editar borrador" button, and "Ya la he publicado".
 - Notas y sugerencia: Notes textarea, star rating, and AI draft proposal generator.
 For closed reviews (approved/published), it displays the read-only review with copy buttons.{% endcomment %}
-<div class="modal-back"{% if not can_edit %} onclick="if (event.target === this) closeModal(this)"{% endif %}>
+<div class="modal-back" onclick="if (event.target === this && !hasUnsaved(this)) closeModal(this)">
   <div class="modal-card{% if can_edit %} modal-wide{% endif %}">
     <button type="button" class="modal-x" aria-label="Cerrar" onclick="closeModal(this)">×</button>
     <div class="modal-head">
@@ -167,7 +167,8 @@ For closed reviews (approved/published), it displays the read-only review with c
               hx-target="#modal" hx-swap="innerHTML" class="rev-form">
           {% csrf_token %}
           {% comment %}The editor's unsaved work, riding along untouched.{% endcomment %}
-          <input type="hidden" name="title" value="{{ draft_title|default:review.title }}">
+          <input type="hidden" name="title" value="{{ draft_title|default:review.title }}"
+                 {% if draft_title != review.title or draft_text != review.text %}data-unsaved{% endif %}>
           <textarea name="text" hidden>{{ draft_text|default:review.text }}</textarea>
 
           <p class="rev-panel-intro">
@@ -177,7 +178,8 @@ For closed reviews (approved/published), it displays the read-only review with c
           </p>
 
           <span class="confirm-label" id="rev-rating-label">Puntuación</span>
-          <div class="rev-stars" role="radiogroup" aria-labelledby="rev-rating-label">
+          <div class="rev-stars" role="radiogroup" aria-labelledby="rev-rating-label"
+               {% if rating != review.rating %}data-unsaved{% endif %}>
             {% for star in stars %}
               <input type="radio" name="rating" id="rev-star-{{ star }}" value="{{ star }}"
                      {% if rating == star or not rating and review.rating == star %}checked{% endif %}>
@@ -254,6 +256,13 @@ For closed reviews (approved/published), it displays the read-only review with c
     btn.classList.add('saved');
     if (btn._t) clearTimeout(btn._t);
     btn._t = setTimeout(function() { btn.classList.remove('saved'); }, 3500);
+
+    // What was sent is stored now; anything typed since then is still unsaved.
+    var sent = evt.detail.requestConfig.parameters;
+    var form = btn.form;
+    form.notes.defaultValue = sent.notes;
+    form.rating.forEach(function(star) { star.defaultChecked = star.value === sent.rating; });
+    delete form.querySelector('.rev-stars').dataset.unsaved;
 
     var notesArea = document.getElementById('rev-notes');
     var tabBtn = document.getElementById('rev-tab-btn-suggest');

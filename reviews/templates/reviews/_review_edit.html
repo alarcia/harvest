@@ -1,11 +1,10 @@
 {% comment %}The draft editor: headline, stars and body — what Amazon asks for
 and nothing else — in the same #modal slot the review card lives in.
 
-Deliberately *not* closable by tapping the backdrop (unlike every other card in
-this app): the other modals hold a paragraph of read-only facts, this one holds
+Tapping the backdrop closes it only while there is nothing to lose: it can hold
 twenty minutes of writing, and on a phone the backdrop is most of the screen.
-× and Cancelar stay, since both are aimed at.{% endcomment %}
-<div class="modal-back">
+× and Cancelar always close, since both are aimed at.{% endcomment %}
+<div class="modal-back" onclick="if (event.target === this && !hasUnsaved(this)) closeModal(this)">
   <div class="modal-card modal-wide">
     {% comment %}‹ and × both drop back to the review card rather than closing
     outright, so the way back is the same one the editor was opened from.{% endcomment %}
@@ -22,7 +21,8 @@ twenty minutes of writing, and on a phone the backdrop is most of the screen.
     </div>
 
     <form hx-post="{% url 'review_edit' review.pk %}"
-          hx-target="#modal" hx-swap="innerHTML" class="rev-form">
+          hx-target="#modal" hx-swap="innerHTML" class="rev-form"
+          {% if title != review.title or rating != review.rating or text != review.text %}data-unsaved{% endif %}>
       {% csrf_token %}
 
       {% comment %}Help with the writing, offered before he starts rather than

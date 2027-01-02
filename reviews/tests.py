@@ -1286,6 +1286,24 @@ class ReviewSuggestTests(TestCase):
         self.assertEqual(self.review.title, "")
         self.assertEqual(self.review.status, Review.Status.PENDING)
 
+    def test_only_what_is_not_stored_yet_is_marked_unsaved(self):
+        # Tapping outside the card closes it unless this mark is there.
+        self._with_proposal()
+        editor = reverse("review_edit", args=[self.review.pk])
+        typed = {"title": "Titular", "text": "A medias.", "rating": "4"}
+        for clean in [
+            self.client.get(reverse("review_detail", args=[self.review.pk])),
+            self.client.get(editor), self.client.get(self.url), self._open(),
+        ]:
+            self.assertNotContains(clean, "data-unsaved")
+        for unsaved in [
+            self.client.post(editor, typed | {"rating": ""}),
+            self._open(**typed), self._open(rating="4"),
+            self.client.post(self.url, {"action": "incorporate", "rating": "4"}),
+        ]:
+            self.assertContains(unsaved, "data-unsaved")
+        self.assertNotContains(self.client.post(editor, typed), "data-unsaved")
+
     def test_saving_notes_keeps_them_and_considers_review_a_draft(self):
         response = self.client.post(self.url, {
             "action": "save", "notes": "Se enreda un poco con el uso",

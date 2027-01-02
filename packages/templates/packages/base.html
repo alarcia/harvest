@@ -763,6 +763,15 @@
       setTimeout(() => back.remove(), 170);
     }
 
+    // For cards with something to write in: whether closing would lose any of
+    // it. The server marks with data-unsaved what it sends back not yet stored,
+    // which looks untouched from here.
+    function hasUnsaved(back) {
+      return !!back.querySelector('[data-unsaved]')
+        || Array.from(back.querySelectorAll('input, textarea')).some((field) =>
+          field.value !== field.defaultValue || field.checked !== field.defaultChecked);
+    }
+
     // A tap that opens the modal gets a skeleton card if the real one takes
     // longer than a blink; a quick answer never flashes it.
     let skeletonTimer;
