@@ -18,6 +18,7 @@ The list's filter travels with each change so it comes back as it was.{% endcomm
           onkeydown="if (event.key === 'Escape') { event.stopPropagation(); showTagForm(this, false); }">
       {% csrf_token %}
       <input type="text" name="tag_name" value="{{ tag_value }}" list="rev-tag-suggestions" maxlength="40"
+             oninput="addPickedTag(this, event)"
              placeholder="Etiqueta" aria-label="Nombre de la etiqueta" autocomplete="off" required{% if tag_error %} autofocus{% endif %}>
       <datalist id="rev-tag-suggestions">
         {% for tag in other_tags %}<option value="{{ tag.name }}">{% endfor %}

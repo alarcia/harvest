@@ -320,6 +320,14 @@ For closed reviews (approved/published), it displays the read-only review with c
     // Offers the existing tags right away, where the browser can.
     try { form.tag_name.showPicker(); } catch (e) {}
   }
+  function addPickedTag(input, event) {
+    // Picking a suggestion has no inputType or this one; typing has others, and
+    // must not submit: "coche" may be on its way to "coche nuevo".
+    var picked = !event.inputType || event.inputType === 'insertReplacementText';
+    if (picked && Array.from(input.list.options).some(function(o) { return o.value === input.value; })) {
+      input.form.requestSubmit();
+    }
+  }
   function switchRevTab(tab) {
     var isReview = (tab === 'review');
     var btnRev = document.getElementById('rev-tab-btn-review');
