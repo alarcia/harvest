@@ -32,3 +32,8 @@ Self-hosted Django app that turns parcel notification emails into a mobile picku
 
 ## Before finishing
 - Run `uv run python manage.py test` and `uv run python manage.py makemigrations --check --dry-run`; for UI changes, also check phone and desktop widths in a browser. Report the results and a version proposal.
+- If users will see the change, bring the public demo along. It runs the real views and templates, so only these are updated by hand; report each one as updated or not needed:
+  - `demo/sample.py`: rows that show the new model, field, state or kind (`load()` must also delete a new model). A test fails on a field with no data: fill it, or add it to `LEFT_OUT` in `demo/tests.py` if the demo shouldn't show it. It can't see a new state or kind.
+  - `demo/views.py` and `demo/urls.py`: a change to the suggestion panel, or a new app.
+  - `demo/templates/demo/landing.html`: text or drawn chips that no longer match the app.
+  - Images, only if the calendar or the bars around it look different (a new version number doesn't count): `assets/screenshot_desktop.png` (viewport 1280×800 at 2x), `assets/screenshot_mobile.png` (412×915 at 2x, mobile user agent) and `demo/static/demo/og.png` (800×420 at 1.5x). Take all three from the normal app, never the demo, on a scratch `DJANGO_DB_PATH` filled with `demo.sample.load()`, and with `GMAIL_IMAP_USER=` set empty: opening the app sweeps the real mailbox.

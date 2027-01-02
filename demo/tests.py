@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from unittest.mock import patch
 
+from django.apps import apps
 from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.test import TestCase, override_settings
@@ -9,11 +10,24 @@ from django.utils import timezone
 
 from packages import calendar
 from packages.models import Package, PickupPoint, RawEmail
-from reviews.models import Review
+from reviews.models import ReferenceReview, Review
 
 from . import sample
 
 HTMX = {"HX-Request": "true"}
+
+# What the sample data leaves empty on purpose: internal, or not a main case.
+LEFT_OUT = {
+    "Config.suggestion_prompt",
+    "PickupPoint.display_name", "PickupPoint.location_key",
+    "Package.carrier", "Package.carrier_tracking_number", "Package.shipment_id",
+    "Package.item_id", "Package.asin", "Package.returned_on", "Package.cancelled_on",
+    "Package.cost", "Package.estimated_arrival_end",
+    "RawEmail.subject", "RawEmail.raw", "RawEmail.parse_error", "RawEmail.note",
+    "RawEmail.dismissed",
+    "Review.asin", "Review.suggestion_title", "Review.suggestion", "Review.review_id",
+    "Review.approved_at",
+}
 
 
 @override_settings(
@@ -34,6 +48,18 @@ class DemoTests(TestCase):
                 self.assertEqual(
                     sorted(chip["kind"] for chip in calendar.get_chips(today, today, today)),
                     ["last_mile", "waiting", "waiting"])
+
+    def test_every_field_has_sample_data_or_is_left_out_on_purpose(self):
+        sample.load(timezone.localdate())
+        empty = {
+            f"{model.__name__}.{field.name}"
+            for app in ("packages", "reviews")
+            for model in apps.get_app_config(app).get_models()
+            if model is not ReferenceReview  # only feeds the suggestion service
+            for field in (*model._meta.fields, *model._meta.many_to_many)
+            if not any(model.objects.values_list(field.name, flat=True))
+        }
+        self.assertEqual(empty, LEFT_OUT, "Show it in demo/sample.py, or add it to LEFT_OUT.")
 
     def test_every_page_and_card_opens(self):
         self.client.get("/")  # loads the sample data

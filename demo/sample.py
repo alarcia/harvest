@@ -14,7 +14,7 @@ from django.templatetags.static import static
 from django.utils import timezone
 
 from packages.models import Package, PickupPoint, RawEmail
-from reviews.models import REVIEW_GRACE_DAYS, Review
+from reviews.models import REVIEW_GRACE_DAYS, Review, ReviewTag
 
 Kind, State, Status = PickupPoint.Kind, Package.State, Review.Status
 
@@ -74,6 +74,13 @@ PRODUCTS = [
      "Las partidas son cortas y enganchan. Con dos jugadores pierde gracia."),
 ]
 
+# tag: the products whose reviews carry it. Some have two, half have none.
+TAGS = {
+    "Cocina": (1, 4, 11),
+    "Tecnología": (0, 2, 7, 8, 12, 18),
+    "Aire libre": (2, 3, 11, 19),
+}
+
 # stars: (headline, closing line)
 VERDICTS = {
     1: ("No lo recomiendo", "No volvería a comprarlo."),
@@ -101,7 +108,7 @@ def _picture(emoji):
 
 @transaction.atomic
 def load(today):
-    for model in (RawEmail, Review, Package, PickupPoint):
+    for model in (RawEmail, Review, ReviewTag, Package, PickupPoint):
         model.objects.all().delete()
 
     points = {
@@ -196,3 +203,7 @@ def load(today):
                              picked_up_on=received, **dates)
         written(package, product, (5, 4, 5, 3, 4, 5, 2, 5, 4)[i % 9],
                 day(received + 6), day(received + 7 + i % 3))
+
+    for name, products in TAGS.items():
+        ReviewTag.objects.create(name=name).reviews.set(
+            Review.objects.filter(product_title__in=[PRODUCTS[i][1] for i in products]))
