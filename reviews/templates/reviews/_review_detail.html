@@ -139,8 +139,12 @@ For closed reviews (approved/published), it displays the read-only review with c
         </div>
       {% endif %}
       {% if can_edit %}
+        {% comment %}Posts the other tab's form rather than fetching the editor:
+        that form carries what was typed there and isn't saved yet.{% endcomment %}
         <button type="button" class="modal-action write"
-                hx-get="{% url 'review_edit' review.pk %}"
+                hx-post="{% url 'review_suggest' review.pk %}"
+                hx-vals='{"action": "back"}'
+                hx-include="#rev-suggest-form"
                 hx-target="#modal" hx-swap="innerHTML">
           {% if has_draft %}Editar borrador{% else %}Escribir borrador{% endif %}
         </button>
@@ -167,9 +171,9 @@ For closed reviews (approved/published), it displays the read-only review with c
               hx-target="#modal" hx-swap="innerHTML" class="rev-form">
           {% csrf_token %}
           {% comment %}The editor's unsaved work, riding along untouched.{% endcomment %}
-          <input type="hidden" name="title" value="{{ draft_title|default:review.title }}"
+          <input type="hidden" name="title" value="{{ draft_title }}"
                  {% if draft_title != review.title or draft_text != review.text %}data-unsaved{% endif %}>
-          <textarea name="text" hidden>{{ draft_text|default:review.text }}</textarea>
+          <textarea name="text" hidden>{{ draft_text }}</textarea>
 
           <p class="rev-panel-intro">
             Tus notas y las estrellas son lo que se usa para proponerte un borrador.

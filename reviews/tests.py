@@ -799,7 +799,7 @@ class ReviewDetailViewTests(TestCase):
         review = Review.objects.create(product_title="Algo", status=Review.Status.PENDING)
         response = self.client.get(reverse("review_detail", args=[review.pk]))
         self.assertContains(response, "Escribir borrador")
-        self.assertContains(response, reverse("review_edit", args=[review.pk]))
+        self.assertContains(response, '{"action": "back"}')
 
     def test_draft_card_shows_its_text_and_offers_rewriting_it(self):
         # The whole point of the status: a draft reads like a written review
@@ -1285,6 +1285,21 @@ class ReviewSuggestTests(TestCase):
         self.review.refresh_from_db()
         self.assertEqual(self.review.title, "")
         self.assertEqual(self.review.status, Review.Status.PENDING)
+
+    def test_the_card_returns_to_the_editor_with_the_unsaved_work(self):
+        card = self._open(title="Titular a medias", text="A medias.", rating="4").content.decode()
+        button = card[card.index('class="modal-action write"'):]
+        button = button[:button.index("</button>")]
+        self.assertIn(f'hx-post="{self.url}"', button)
+        self.assertIn("""hx-vals='{"action": "back"}'""", button)
+        self.assertIn('hx-include="#rev-suggest-form"', button)
+
+    def test_a_field_emptied_in_the_editor_does_not_get_its_stored_value_back(self):
+        self.review.title, self.review.text = "Titular guardado", "Texto guardado."
+        self.review.save()
+        card = self._open().content.decode()
+        self.assertInHTML('<input type="hidden" name="title" value="" data-unsaved>', card)
+        self.assertInHTML('<textarea name="text" hidden></textarea>', card)
 
     def test_only_what_is_not_stored_yet_is_marked_unsaved(self):
         # Tapping outside the card closes it unless this mark is there.

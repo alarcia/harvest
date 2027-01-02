@@ -781,7 +781,8 @@ def review_suggest(request, pk):
       headline and body. Still saves nothing: he reads it, rewrites it, and
       presses "Guardar borrador" like any other draft. Which also means
       incorporating by mistake costs one Cancelar, not a stored review.
-    - **Cancelar / ‹** — back to the editor exactly as he left it.
+    - **Escribir / Editar borrador** (on the card's other tab) — back to the
+      editor exactly as he left it.
     """
     review = _editable_review(pk)
     post = request.POST if request.method == "POST" else {}
