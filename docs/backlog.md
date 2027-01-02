@@ -3,11 +3,6 @@
 - Size: medium change.
 - Defer: cheap, because it is rarely used and no other work depends on it.
 
-### Month view in the README's "How it works"
-- What: The "Calendar" point of the README's "How it works" section still describes the month view removed in 1.10 ("month and fortnight views", "Desktop opens on the month", "draw the month as colored dots"). Describe only the fortnight, a grid on desktop and a vertical agenda on phones.
-- Size: small change.
-- Defer: cheap, because it is documentation-only and no other work depends on it.
-
 ### Landing page and demo in English
 - What: Offer the public landing page (link preview included) and the demo in English as well as Spanish. The private app stays in Spanish for now. The landing page has its own template, but the demo renders the app's own templates and labels, with no translation support yet, so those texts must become translatable without changing what the private app shows; the sample data needs English too. Details are open, such as how a visitor gets or picks the language: discuss them with the user before implementing.
 - Size: large change; the landing page alone is a small one and can go first.

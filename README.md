@@ -47,10 +47,10 @@ backlog with its due date and a suggested draft, rewritten and published by hand
   sweeps it too. Each raw email is stored before parsing, matched to its parcel by shipment id,
   then order id, and de-duplicated by `Message-ID`; processed mail moves to Trash. An email the
   parser doesn't recognise is flagged on the calendar and retried on every sweep.
-- **Calendar**: month and fortnight views, each parcel a chip on the days that matter; an
+- **Calendar**: the fortnight view shows each parcel as a chip on the days that matter; an
   estimate Amazon misses rides on today until the parcel arrives. Tapping a chip opens a card
-  with the product photo, destination and pickup barcode. Desktop opens on the month; phones
-  open on the fortnight as a vertical agenda and draw the month as colored dots.
+  with the product photo, destination and pickup barcode. Desktop shows a grid; phones show a
+  vertical agenda.
 - **Reviews**: each product is due 14 days after it arrives. The review screen tracks Vine's
   rolling 180-day window against the 90% target, the 80% floor over the last 90 days with the
   orders it still allows, and a daily goal to meet both in two weeks; it flags reviews posted
