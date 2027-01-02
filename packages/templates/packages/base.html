@@ -674,10 +674,20 @@
     .confirm-actions .btn-go { background: var(--success); color: var(--card); }
     .confirm-actions .btn-danger { background: var(--danger); color: #fff; }
 
+    /* Stands in for a card that is still on its way. */
+    .skeleton .sk {
+      height: .8rem;
+      margin-top: .75rem;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--fg) 14%, transparent);
+      animation: sk-pulse .8s ease-in-out infinite alternate;
+    }
+    @keyframes sk-pulse { to { opacity: .4; } }
+
     @keyframes row-in { from { opacity: 0; transform: translateY(8px); } }
 
     @media (prefers-reduced-motion: reduce) {
-      .modal-back, .modal-card { animation: none !important; }
+      .modal-back, .modal-card, .skeleton .sk { animation: none !important; }
       /* The pill keeps its exit — that's how it goes away — but not the slide
          in; the ⟳ reports being busy by dimming instead of spinning. */
       .app-topbar .ingest-pill {
@@ -727,8 +737,29 @@
       if (!back || back.classList.contains('closing')) return;
       document.body.classList.remove('modal-open');
       back.classList.add('closing');
+      back.xhr?.abort();  // a skeleton: its card must not pop up later
       setTimeout(() => back.remove(), 170);
     }
+
+    // A tap that opens the modal gets a skeleton card if the real one takes
+    // longer than a blink; a quick answer never flashes it.
+    let skeletonTimer;
+    document.addEventListener('htmx:beforeRequest', (e) => {
+      const { target, xhr } = e.detail;
+      if (!target.matches('.modal-slot') || target.querySelector('.modal-back:not(.closing)')) return;
+      clearTimeout(skeletonTimer);
+      skeletonTimer = setTimeout(() => {
+        target.replaceChildren(document.getElementById('modal-skeleton').content.cloneNode(true));
+        target.firstElementChild.xhr = xhr;
+      }, 150);
+    });
+    document.addEventListener('htmx:afterRequest', (e) => {
+      if (!e.detail.target.matches('.modal-slot')) return;
+      clearTimeout(skeletonTimer);
+      // Still there: the request failed, so no card replaced it.
+      const skeleton = e.detail.target.querySelector('.skeleton');
+      if (skeleton) closeModal(skeleton);
+    });
     document.addEventListener('htmx:beforeSwap', (e) => {
       if (e.target.matches('.modal-slot')) {
         document.body.classList.toggle('modal-open',
@@ -775,5 +806,18 @@
 </head>
 <body class="{% block body_class %}card-page{% endblock %}">
   {% block body %}{% endblock %}
+  <template id="modal-skeleton">
+    <div class="modal-back skeleton" onclick="if (event.target === this) closeModal(this)">
+      <div class="modal-card calendar-detail-card" role="status" aria-label="Cargando…">
+        <button type="button" class="modal-x" aria-label="Cerrar" onclick="closeModal(this)">×</button>
+        <div class="sk" style="width: 60%; height: 1.1rem; margin-top: 0"></div>
+        <div class="sk" style="width: 35%"></div>
+        <div class="sk" style="height: 3rem"></div>
+        <div class="sk" style="width: 90%"></div>
+        <div class="sk" style="width: 75%"></div>
+        <div class="sk" style="width: 50%"></div>
+      </div>
+    </div>
+  </template>
 </body>
 </html>

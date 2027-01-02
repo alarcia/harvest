@@ -1374,9 +1374,9 @@ def scan_inbox(connection_factory=_default_connection):
 
 
 # A manual sweep runs inside a web request, so it gets a tighter socket
-# timeout than the worker's 30 s: gunicorn kills a request at 30 s, and a
-# mailbox that won't answer should come back as a "no se pudo leer el buzón"
-# pill in the topbar, not as a killed worker and a 502.
+# timeout than the worker's 30 s: it holds one of gunicorn's few threads, and a
+# mailbox that won't answer should come back soon as a "no se pudo leer el
+# buzón" pill in the topbar.
 MANUAL_SCAN_TIMEOUT = 12
 
 

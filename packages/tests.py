@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import SkipTest
 from unittest.mock import MagicMock, patch
 
+from django.conf import settings
 from django.db import IntegrityError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
@@ -2831,7 +2832,7 @@ class ManualIngestTests(TestCase):
 
     def test_scan_now_is_the_worker_sweep_with_a_tighter_timeout(self):
         # Same scan_inbox, so the same ingestion — only the socket timeout
-        # differs, so a stuck mailbox can't outlive gunicorn's own 30 s.
+        # differs, so a stuck mailbox answers sooner than it does the worker.
         fake = FakeIMAP([(11, fixture("006-fwd-pedido-cargador-inalambrico.eml"))])
         with patch("packages.ingest.imaplib.IMAP4_SSL", return_value=fake) as imap:
             stats = scan_now()
@@ -4480,6 +4481,25 @@ class ManualArrivalTests(TestCase):
         self.assertEqual(other.state, Package.State.IN_TRANSIT)
 
 
+class ResponsivenessTests(TestCase):
+    """A tap is answered while the sweep fired on opening the app still runs."""
+
+    def test_the_web_server_handles_requests_in_parallel(self):
+        # gunicorn's default is one request at a time: every tap queued behind
+        # the mailbox.
+        command = (settings.BASE_DIR / "Dockerfile").read_text().splitlines()[-1]
+        self.assertRegex(command, r"gunicorn .*--threads ([2-9]|\d\d)")
+
+    @override_settings(STORAGES={
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    })
+    def test_both_apps_carry_the_modal_skeleton(self):
+        for name in ("home", "reviews_list"):
+            with self.subTest(name):
+                self.assertContains(self.client.get(reverse(name)),
+                                    '<template id="modal-skeleton">', count=1)
+
+
 class StatsTests(TestCase):
     def setUp(self):
         self.today = timezone.localdate()
@@ -4494,11 +4514,9 @@ class StatsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'class="cal-stats-btn"', response.content)
         self.assertIn(b'hx-disabled-elt="this"', response.content)
-        self.assertIn(reverse("stats_modal").encode(), response.content)
-        self.assertIn(b'id="stats-prefetch"', response.content)
-        self.assertIn(b'hx-trigger="load"', response.content)
-        self.assertIn(b'hx-target="this"', response.content)
-        self.assertIn(b'hx-swap="innerHTML"', response.content)
+        self.assertContains(response, f'hx-get="{reverse("stats_modal")}"', count=1)
+        # Computed on the tap, never in the background of every calendar load.
+        self.assertNotContains(response, 'hx-trigger="load"')
 
     def test_stats_modal_empty_database(self):
         response = self.client.get(reverse("stats_modal"))

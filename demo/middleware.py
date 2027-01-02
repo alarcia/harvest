@@ -1,3 +1,5 @@
+from threading import Lock
+
 from django.db import transaction
 from django.http import HttpResponse
 from django.utils import timezone
@@ -19,12 +21,14 @@ class DemoMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
         self.loaded_on = None
+        self.loading = Lock()
 
     def __call__(self, request):
         today = timezone.localdate()
-        if self.loaded_on != today:
-            sample.load(today)
-            self.loaded_on = today
+        with self.loading:  # requests run in parallel; load once
+            if self.loaded_on != today:
+                sample.load(today)
+                self.loaded_on = today
 
         with transaction.atomic():
             response = self.get_response(request)

@@ -123,7 +123,9 @@ DATABASES = {
         'NAME': os.environ.get('DJANGO_DB_PATH', BASE_DIR / 'db.sqlite3'),
         # web and the ingest worker share this file from two containers;
         # wait out the other's writes instead of failing "database is locked".
-        'OPTIONS': {'timeout': 20},
+        # IMMEDIATE because that wait doesn't cover a transaction that reads
+        # first and writes later, like the sweep's: it would fail at once.
+        'OPTIONS': {'timeout': 20, 'transaction_mode': 'IMMEDIATE'},
     }
 }
 

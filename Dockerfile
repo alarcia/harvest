@@ -24,4 +24,6 @@ RUN DJANGO_SECRET_KEY=build-time-collectstatic-only python manage.py collectstat
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn harvest.wsgi:application --bind 0.0.0.0:8000"]
+# Threads: by default gunicorn serves one request at a time, and the inbox sweep
+# fired on opening the app would hold up every tap until the mailbox answers.
+CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn harvest.wsgi:application --bind 0.0.0.0:8000 --threads 4"]

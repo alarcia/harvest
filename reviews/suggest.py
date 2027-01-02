@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 _MAX_TOKENS = 4000
 
 # One socket timeout for the whole exchange. The user is watching a modal
-# spinner, and gunicorn has its own worker timeout behind this one.
+# spinner, and nothing behind this one cuts the request short.
 _TIMEOUT_SECONDS = 45
 
 # The output contract, and the *only* instruction that lives in code rather
