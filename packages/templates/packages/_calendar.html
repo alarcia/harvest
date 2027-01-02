@@ -741,7 +741,7 @@ chip behind the open card stops lying.{% endcomment %}
     <div class="cal-tools">
       <button type="button" class="cal-stats-btn"
               hx-get="{% url 'stats_modal' %}"
-              hx-target="#modal" hx-swap="innerHTML" hx-disabled-elt="this"
+              hx-target="#modal" hx-swap="innerHTML" hx-disabled-elt="this" data-skeleton="tall"
               title="Estadísticas de envíos" aria-label="Estadísticas">📊</button>
     </div>
     <div class="cal-legend">
@@ -779,7 +779,7 @@ chip behind the open card stops lying.{% endcomment %}
             <div class="chips">
               {% for c in day.chips %}
                 <button class="pkg src-{{ c.source }} is-{{ c.kind }}{% if c.closed %} pkg-closed{% endif %}{% if forloop.counter > 7 and day.chips|length > 8 %} pkg-extra{% endif %}" title="{{ c.tag }}{% if c.note %} ({{ c.note }}){% endif %} · {{ c.label }}"
-                        hx-get="{{ c.detail_url }}" hx-trigger="click consume"
+                        hx-get="{{ c.detail_url }}" hx-trigger="click consume"{% if c.recap %} data-skeleton="recap"{% endif %}
                         hx-target="#modal" hx-swap="innerHTML"><b>{{ c.tag }}{% if c.note %} ({{ c.note }}){% endif %}</b> · {{ c.label }}</button>
               {% endfor %}
               {% if day.chips|length > 8 %}

@@ -370,6 +370,10 @@
       transform: scale(.94);
     }
 
+    /* Changing section: the old one steps back on the tap, instead of looking
+       stuck until the new one arrives. */
+    .app-shell:has(.nav-link.htmx-request) #app-view { opacity: .35; transition: opacity .2s; }
+
     /* Hover effects for pointer/mouse devices only (avoids sticky hover on touch) */
     @media (hover: hover) {
       .app-topbar .nav-link:hover {
@@ -674,14 +678,32 @@
     .confirm-actions .btn-go { background: var(--success); color: var(--card); }
     .confirm-actions .btn-danger { background: var(--danger); color: #fff; }
 
-    /* Stands in for a card that is still on its way. */
+    /* Stands in for a card that is still on its way, in about its shape: the
+       default is the day and package cards', and `data-skeleton` on the button
+       that opens any other names its class here. */
+    .skeleton .modal-card { display: flex; flex-direction: column; gap: .75rem; }
+    .skeleton.recap .modal-card { max-width: 22rem; }
+    .skeleton.tall .modal-card { max-width: 33rem; height: 64rem; }
+    .skeleton .sk-grid { display: none; }
+    .skeleton.tall .sk-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: .5rem;
+      margin-top: .5rem;
+    }
+    .skeleton.tall .sk-grid ~ .sk { display: none; }
     .skeleton .sk {
+      flex: none;
       height: .8rem;
-      margin-top: .75rem;
       border-radius: 6px;
       background: color-mix(in srgb, var(--fg) 14%, transparent);
       animation: sk-pulse .8s ease-in-out infinite alternate;
     }
+    .skeleton .sk-block { flex: 1; min-height: 3rem; }
+    .skeleton .sk-grid .sk { grid-column: span 3; height: auto; }
+    .skeleton .sk-grid .sk:nth-child(-n+3) { grid-column: span 2; }
+    .skeleton .sk-grid .sk:nth-child(8) { grid-column: span 6; }
     @keyframes sk-pulse { to { opacity: .4; } }
 
     @keyframes row-in { from { opacity: 0; transform: translateY(8px); } }
@@ -745,12 +767,13 @@
     // longer than a blink; a quick answer never flashes it.
     let skeletonTimer;
     document.addEventListener('htmx:beforeRequest', (e) => {
-      const { target, xhr } = e.detail;
+      const { target, xhr, elt } = e.detail;
       if (!target.matches('.modal-slot') || target.querySelector('.modal-back:not(.closing)')) return;
       clearTimeout(skeletonTimer);
       skeletonTimer = setTimeout(() => {
         target.replaceChildren(document.getElementById('modal-skeleton').content.cloneNode(true));
         target.firstElementChild.xhr = xhr;
+        if (elt.dataset.skeleton) target.firstElementChild.classList.add(elt.dataset.skeleton);
       }, 150);
     });
     document.addEventListener('htmx:afterRequest', (e) => {
@@ -774,14 +797,18 @@
     });
 
     // The topbar and bottombar sit outside #app-view, so they never re-fetch
-    // when a nav pill swaps sections — just re-mark which one is active client-side.
+    // when a nav pill swaps sections — just re-mark which one is active client-side:
+    // the one on its way from the tap on, or the current one if that fails.
     function syncNav() {
+      const path = document.querySelector('.nav-link.htmx-request')?.getAttribute('href')
+        ?? location.pathname;
       document.querySelectorAll('.nav-link[hx-get]').forEach((a) => {
-        a.classList.toggle('active', a.getAttribute('href') === location.pathname);
+        a.classList.toggle('active', a.getAttribute('href') === path);
       });
     }
-    document.addEventListener('DOMContentLoaded', syncNav);
-    document.addEventListener('htmx:afterSwap', syncNav);
+    for (const name of ['DOMContentLoaded', 'htmx:beforeSend', 'htmx:afterSwap', 'htmx:afterRequest']) {
+      document.addEventListener(name, syncNav);
+    }
 
     // In mobile fortnight agenda view, scroll automatically to today so
     // it appears at the top instead of being buried down after days of scroll.
@@ -808,11 +835,18 @@
   {% block body %}{% endblock %}
   <template id="modal-skeleton">
     <div class="modal-back skeleton" onclick="if (event.target === this) closeModal(this)">
-      <div class="modal-card calendar-detail-card" role="status" aria-label="Cargando…">
+      <div class="modal-card modal-wide calendar-detail-card" role="status" aria-label="Cargando…">
         <button type="button" class="modal-x" aria-label="Cerrar" onclick="closeModal(this)">×</button>
-        <div class="sk" style="width: 60%; height: 1.1rem; margin-top: 0"></div>
+        <div class="sk" style="width: 60%; height: 1.1rem"></div>
         <div class="sk" style="width: 35%"></div>
-        <div class="sk" style="height: 3rem"></div>
+        <div class="sk-grid">
+          <div class="sk"></div><div class="sk"></div><div class="sk"></div>
+          <div class="sk"></div><div class="sk"></div>
+          <div class="sk"></div><div class="sk"></div>
+          <div class="sk"></div>
+          <div class="sk"></div><div class="sk"></div>
+        </div>
+        <div class="sk sk-block"></div>
         <div class="sk" style="width: 90%"></div>
         <div class="sk" style="width: 75%"></div>
         <div class="sk" style="width: 50%"></div>

@@ -3267,6 +3267,7 @@ class CalendarViewTests(TestCase):
         self.assertEqual(html.count(b'is-picked"'), 1)  # one chip, not two
         self.assertIn(b"2 productos", html)
         self.assertIn(reverse("picked_detail", args=[today.isoformat(), counter.pk]).encode(), html)
+        self.assertEqual(html.count(b'data-skeleton="recap"'), 1)  # its card is narrower
 
     def test_same_day_different_point_pickups_stay_separate(self):
         # Two different pickup points on the same day stay separate chips,
@@ -4515,6 +4516,7 @@ class StatsTests(TestCase):
         self.assertIn(b'class="cal-stats-btn"', response.content)
         self.assertIn(b'hx-disabled-elt="this"', response.content)
         self.assertContains(response, f'hx-get="{reverse("stats_modal")}"', count=1)
+        self.assertContains(response, 'data-skeleton="tall"', count=1)
         # Computed on the tap, never in the background of every calendar load.
         self.assertNotContains(response, 'hx-trigger="load"')
 
