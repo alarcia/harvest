@@ -17,3 +17,8 @@
 - What: Offer the public landing page (link preview included) and the demo in English as well as Spanish. The private app stays in Spanish for now. The landing page has its own template, but the demo renders the app's own templates and labels, with no translation support yet, so those texts must become translatable without changing what the private app shows; the sample data needs English too. Details are open, such as how a visitor gets or picks the language: discuss them with the user before implementing.
 - Size: large change; the landing page alone is a small one and can go first.
 - Defer: cheap, because no other work depends on it, though every new text in the app adds to what must be translated.
+
+### More informative email notifications
+- What: Make notifications larger and show them on the right on desktop, like email notifications. Show one notification per email with what happened, rather than only a total such as "X new emails". Each notification should stay visible for at least 5 seconds by default, then dismiss itself; include an X to dismiss it immediately and a circular progress indicator showing the remaining time. Dismissing a notification with the X removes it completely.
+- Size: small change.
+- Defer: cheap, because it is presentation-only and no other work depends on it.
