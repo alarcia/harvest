@@ -50,6 +50,7 @@ For closed reviews (approved/published), it displays the read-only review with c
             el {{ review.package.received_on|date:"j" }} de {{ review.package.received_on|date:"F" }}
           </span>
         {% endif %}
+        {% include "reviews/_review_tags.html" %}
         <span id="rev-meta-rating" {% if not review.rating %}hidden{% endif %}><b>Puntuación</b> <span id="rev-meta-rating-val">{{ review.rating }}★</span></span>
         {% if review.approved_on %}<span><b>Escrita</b> el {{ review.approved_on|date:"j" }} de {{ review.approved_on|date:"F" }}</span>{% endif %}
         {% if review.published_on %}<span><b>Publicada</b> el {{ review.published_on|date:"j" }} de {{ review.published_on|date:"F" }}{% if review.validation_days is not None %} <span class="rev-delay">({% if review.validation_days == 0 %}mismo día{% elif review.validation_days == 1 %}tardó 1 día{% else %}tardó {{ review.validation_days }} días{% endif %})</span>{% endif %}</span>{% endif %}
@@ -306,6 +307,18 @@ For closed reviews (approved/published), it displays the read-only review with c
       if (btn._t) clearTimeout(btn._t);
       btn._t = setTimeout(function() { btn.classList.remove('copied'); }, 4000);
     });
+  }
+  function showTagForm(form, show) {
+    var plus = form.previousElementSibling;
+    form.hidden = !show;
+    plus.hidden = show;
+    if (!show) {
+      form.reset();
+      return;
+    }
+    form.tag_name.focus();
+    // Offers the existing tags right away, where the browser can.
+    try { form.tag_name.showPicker(); } catch (e) {}
   }
   function switchRevTab(tab) {
     var isReview = (tab === 'review');

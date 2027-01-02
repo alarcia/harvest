@@ -19,6 +19,7 @@
         {% if r.published_on %}· Publicada el {{ r.published_on|date:"j" }} de {{ r.published_on|date:"F" }}{% if r.validation_days is not None %} <span class="rev-delay">({% if r.validation_days == 0 %}mismo día{% elif r.validation_days == 1 %}tardó 1 día{% else %}tardó {{ r.validation_days }} días{% endif %})</span>{% endif %}{% endif %}
         {% if not r.approved_on and not r.published_on %}· {{ r.created_at|date:"j" }} de {{ r.created_at|date:"F" }}{% endif %}
       </span>
+      {% include "reviews/_review_tag_badges.html" %}
       <span class="rev-dates">
         {% if r.package.ordered_on %}Pedido el {{ r.package.ordered_on|date:"j" }} de {{ r.package.ordered_on|date:"F" }}{% endif %}
         {% if r.package.received_on %}{% if r.package.ordered_on %} · {% endif %}{% if r.package.state == "picked_up" %}Recogido{% else %}Entregado{% endif %} el {{ r.package.received_on|date:"j" }} de {{ r.package.received_on|date:"F" }}{% endif %}

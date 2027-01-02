@@ -1,4 +1,4 @@
-"""View-level tests for the reviews module's read-only landing page.
+"""View-level tests for the reviews module's list and review actions.
 
 Ingestion-side coverage (Review creation/matching from real emails) lives in
 packages/tests.py, next to the parser/ingest fixtures it's built from.
@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from packages.models import Config, Package, PickupPoint
 
-from .models import ReferenceReview, Review, vine_window
+from .models import REVIEW_TAG_COLORS, ReferenceReview, Review, ReviewTag, vine_window
 from .suggest import SuggestionUnavailable, suggest_draft
 from .views import _gamification_status, _window_stats
 
@@ -520,11 +520,14 @@ class ReviewsListViewTests(TestCase):
         self.assertRedirects(response, reverse("reviews_list") + "?non_vine=1",
                               fetch_redirect_response=False)
 
-    def test_toggle_preserves_the_viewed_window(self):
+    def test_paging_and_refetching_carry_the_filters_in_use(self):
+        # The filters change in the browser and htmx reads hx-get only once, on
+        # load: written into those URLs they would be lost, or come back stale.
         until = self._ago(180).isoformat()
-        response = self._get(until=until)
-        self.assertIn(f"until={until}", response.context["toggle_url"])
-        self.assertIn("non_vine=1", response.context["toggle_url"])
+        response = self._get(until=until, non_vine="1")
+        self.assertContains(response, 'hx-include="#rev-toggle-non-vine, #rev-tag-filter"')
+        self.assertContains(response, 'name="non_vine" value="1" checked')
+        self.assertEqual(response.context["self_url"], f"{reverse('reviews_list')}?until={until}")
 
     @override_settings(STORAGES={
         "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
@@ -701,6 +704,84 @@ class ReviewsListViewTests(TestCase):
         self.assertContains(response, 'data-published-on=""')
         self.assertContains(response, f'data-ordered-on="{expected_ordered}"')
         self.assertContains(response, f'data-received-on="{expected_received}"')
+
+
+class ReviewTagTests(TestCase):
+    def setUp(self):
+        self.review = _review_ordered(timezone.localdate())
+        self.add_url = reverse("review_tag_add", args=[self.review.pk])
+
+    def _tag(self, name, *reviews):
+        tag = ReviewTag.objects.create(name=name)
+        tag.reviews.set(reviews)
+        return tag
+
+    def test_the_filter_offers_only_tags_in_use_and_remembers_the_selected(self):
+        tag = self._tag("cocina", self.review)
+        unused = self._tag("sin usar")
+
+        response = self.client.get(
+            reverse("reviews_list"), {"tag": [tag.pk, unused.pk, "x"]}, HTTP_HX_REQUEST="true",
+        )
+
+        self.assertContains(response, f'name="tag" value="{tag.pk}" checked')
+        self.assertContains(response, f'data-tag="{tag.pk}"')  # what the filter matches on
+        self.assertNotContains(response, "sin usar")
+
+    def test_adding_a_tag_updates_the_card_the_row_and_the_filter(self):
+        selected = self._tag("coche", _review_ordered(timezone.localdate()))
+
+        response = self.client.post(self.add_url, {"tag_name": "  Cocina  ", "tag": selected.pk})
+
+        tag = self.review.tags.get()
+        self.assertEqual(tag.name, "Cocina")
+        self.assertContains(response, reverse("review_tag_remove", args=[self.review.pk, tag.pk]))
+        self.assertContains(response, f'id="rev-row-tags-{self.review.pk}" hx-swap-oob="true"')
+        self.assertContains(response, 'id="rev-tag-filter" hx-swap-oob="true"')
+        self.assertContains(response, f'name="tag" value="{selected.pk}" checked')
+
+    def test_adding_an_existing_tag_reuses_it_whatever_the_case(self):
+        tag = self._tag("Álvaro")
+
+        self.client.post(self.add_url, {"tag_name": "álvaro"})
+
+        self.assertEqual(list(ReviewTag.objects.all()), [tag])
+        self.assertIn(tag, self.review.tags.all())
+
+    def test_the_card_suggests_only_the_tags_it_does_not_have(self):
+        self._tag("coche", self.review)
+        self._tag("cocina")
+
+        response = self.client.get(reverse("review_detail", args=[self.review.pk]))
+
+        self.assertContains(response, '<option value="cocina">')
+        self.assertNotContains(response, '<option value="coche">')
+
+    def test_new_tags_take_different_colors_until_the_palette_runs_out(self):
+        colors = [self._tag(str(n)).color for n in range(len(REVIEW_TAG_COLORS) + 1)]
+
+        self.assertEqual(colors, [*REVIEW_TAG_COLORS, REVIEW_TAG_COLORS[0]])
+
+    def test_removing_a_tag_only_detaches_it_from_that_review(self):
+        other_review = Review.objects.create(product_title="Otro producto")
+        tag = self._tag("coche", self.review, other_review)
+        url = reverse("review_tag_remove", args=[self.review.pk, tag.pk])
+
+        for _ in range(2):  # the second, as from a card left open elsewhere
+            self.assertEqual(self.client.post(url).status_code, 200)
+
+        self.assertFalse(self.review.tags.exists())
+        self.assertIn(tag, other_review.tags.all())
+
+    def test_an_invalid_name_says_why_and_creates_nothing(self):
+        for name, error in (
+            ("   ", "Escribe el nombre de la etiqueta."),
+            ("x" * 41, "La etiqueta no puede superar los 40 caracteres."),
+        ):
+            with self.subTest(name=name):
+                response = self.client.post(self.add_url, {"tag_name": name})
+                self.assertContains(response, error)
+                self.assertFalse(ReviewTag.objects.exists())
 
 
 class ReviewDetailViewTests(TestCase):

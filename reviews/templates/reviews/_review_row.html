@@ -8,14 +8,15 @@ recognising it at a glance is the point. It keeps saying how late it is, in
 danger red when it's past due — it left the ⚠ group by writing the draft, not
 by stopping being owed.
 
-Two lines, on purpose. The first is about the *review* — what's owed and by
-when — and it's the one that turns red in the ⚠ group. The second is about the
-*product*: when it was ordered and, above all, since when he has it (user,
-2026-08-02), which is what tells him whether he's had time to try it. It shows
-on every row, drafts included: a draft used to print no date at all, so the one
-row where he's already spent time on the product said the least about it. The
-view only ever passes rows with a known order date and a package in hand; the
-last branch is a defensive fallback, not a real case.{% endcomment %}
+Two metadata lines, on purpose. The first is about the *review* — what's owed
+and by when — and it's the one that turns red in the ⚠ group. The second is
+about the *product*: when it was ordered and, above all, since when he has it
+(user, 2026-08-02), which is what tells him whether he's had time to try it.
+Tags add one compact line when present. The dates show on every row, drafts
+included: a draft used to print no date at all, so the one row where he's
+already spent time on the product said the least about it. The view only ever
+passes rows with a known order date and a package in hand; the last branch is
+a defensive fallback, not a real case.{% endcomment %}
 <li class="rev-item" data-product-title="{{ r.product_title|default:'' }}"
     data-is-vine="{% if r.is_vine %}true{% else %}false{% endif %}"
     data-ordered-on="{% if r.package and r.package.ordered_on %}{{ r.package.ordered_on|date:'Y-m-d' }}{% endif %}"
@@ -39,6 +40,7 @@ last branch is a defensive fallback, not a real case.{% endcomment %}
       {% elif r.due_on %}
         <span class="rev-meta">Reseña antes del {{ r.due_on|date:"j" }} de {{ r.due_on|date:"F" }}</span>
       {% endif %}
+      {% include "reviews/_review_tag_badges.html" %}
       <span class="rev-dates">
         {% if r.package.ordered_on %}Pedido el {{ r.package.ordered_on|date:"j" }} de {{ r.package.ordered_on|date:"F" }}{% endif %}
         {% if r.package.received_on %}{% if r.package.ordered_on %} · {% endif %}{% if r.package.state == "picked_up" %}Recogido{% else %}Entregado{% endif %} el {{ r.package.received_on|date:"j" }} de {{ r.package.received_on|date:"F" }}{% endif %}

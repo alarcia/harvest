@@ -1,0 +1,6 @@
+{% comment %}Answer to a tag added or removed: the card's tags, plus the two places of
+the list behind it that show them. Refetching the list instead would lose the
+search, the scroll and the groups the user had opened.{% endcomment %}
+{% include "reviews/_review_tags.html" %}
+{% include "reviews/_review_tag_badges.html" with r=review oob=True %}
+{% include "reviews/_tag_filter.html" with oob=True %}

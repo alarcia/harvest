@@ -2,16 +2,18 @@ from datetime import date, timedelta
 import math
 from urllib.parse import urlencode
 
+from django import forms
 from django.db.models import Max, Min, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from packages.models import Package
 from packages.views import wants_fragment
 
-from .models import REVIEW_GRACE_DAYS, VINE_WINDOW_DAYS, Review, vine_window
+from .models import REVIEW_GRACE_DAYS, VINE_WINDOW_DAYS, Review, ReviewTag, vine_window
 from .suggest import SuggestionUnavailable, is_configured, suggest_draft
 
 STATUS_LABELS = {
@@ -25,6 +27,17 @@ STATUS_LABELS = {
 # order has to be 5→1 for the pure-CSS "fill everything after the checked
 # one" rule to light up 1…N. See `.rev-stars` in _reviews.html.
 STAR_VALUES = [5, 4, 3, 2, 1]
+
+
+class ReviewTagForm(forms.Form):
+    tag_name = forms.CharField(
+        max_length=40,
+        strip=True,
+        error_messages={
+            "required": "Escribe el nombre de la etiqueta.",
+            "max_length": "La etiqueta no puede superar los 40 caracteres.",
+        },
+    )
 
 
 def _ordered_on(review, fallback=date.max):
@@ -42,15 +55,20 @@ def _confirmed_on(review):
             review.approved_at or review.created_at)
 
 
-def _reviews_url(until=None, non_vine=False):
-    params = {}
-    if until is not None:
-        params["until"] = until.isoformat()
-    if non_vine:
-        params["non_vine"] = "1"
-    query = urlencode(params)
+def _reviews_url(until=None):
+    """A window's URL. The filters aren't in it: the page adds them itself
+    (`hx-include` in _reviews.html), as they change without a request."""
     base = reverse("reviews_list")
-    return f"{base}?{query}" if query else base
+    return f"{base}?{urlencode({'until': until.isoformat()})}" if until else base
+
+
+def _tag_filter_context(requested_ids):
+    """The tags in use, and which of them the list is filtered by."""
+    tags = list(ReviewTag.objects.filter(reviews__isnull=False).distinct())
+    return {
+        "review_tags": tags,
+        "selected_tag_ids": [tag.pk for tag in tags if str(tag.pk) in requested_ids],
+    }
 
 
 def _parse_until(raw, today):
@@ -314,7 +332,9 @@ def reviews_list(request):
     if raw_until:
         until = _parse_until(raw_until, today)
         if until is None:
-            return redirect(_reviews_url(None, non_vine_only))
+            filters = request.GET.copy()
+            del filters["until"]
+            return redirect(_reviews_url() + (f"?{filters.urlencode()}" if filters else ""))
     is_current = until is None
     starts_on, ends_on = vine_window(until or today)
 
@@ -322,7 +342,9 @@ def reviews_list(request):
     if next_until is not None and next_until >= today:
         next_until = None  # that's the current window, under its own URL
 
-    base = Review.objects.select_related("package", "package__pickup_point")
+    base = Review.objects.select_related(
+        "package", "package__pickup_point",
+    ).prefetch_related("tags")
 
     # The chore, at both its stages: still to write (`pending`) and written
     # but not yet on Amazon (`draft`). Same window rule for both, since a
@@ -410,13 +432,13 @@ def reviews_list(request):
         "window_end": ends_on,
         "stats": _window_stats(starts_on, ends_on, today),
         "is_current_window": is_current,
-        "prev_window_url": _reviews_url(prev_until, non_vine_only) if prev_until else None,
+        "prev_window_url": _reviews_url(prev_until) if prev_until else None,
         # From an earlier window, forward always leads somewhere: the next one
         # with something in it, or else the current one.
-        "next_window_url": None if is_current else _reviews_url(next_until, non_vine_only),
-        "current_window_url": _reviews_url(None, non_vine_only) if not is_current else None,
-        "toggle_url": _reviews_url(until, not non_vine_only),
-        "self_url": _reviews_url(until, non_vine_only),
+        "next_window_url": None if is_current else _reviews_url(next_until),
+        "current_window_url": _reviews_url() if not is_current else None,
+        "self_url": _reviews_url(until),
+        **_tag_filter_context(request.GET.getlist("tag")),
         "include_non_vine": non_vine_only,
         "non_vine_only": non_vine_only,
         "vencidas": vencidas,
@@ -434,6 +456,40 @@ def reviews_list(request):
     }
     template = "reviews/_reviews.html" if wants_fragment(request) else "reviews/reviews.html"
     return render(request, template, context)
+
+
+def _tags_response(request, review, **context):
+    return render(request, "reviews/_review_tags_update.html", {
+        "review": review,
+        "other_tags": ReviewTag.objects.exclude(reviews=review),
+        **_tag_filter_context(request.POST.getlist("tag")),
+        **context,
+    })
+
+
+@require_POST
+def review_tag_add(request, pk):
+    review = get_object_or_404(Review, pk=pk)
+    form = ReviewTagForm(request.POST)
+    if not form.is_valid():
+        return _tags_response(
+            request, review, tag_error=form.errors["tag_name"][0],
+            tag_value=request.POST.get("tag_name", ""),
+        )
+
+    name = form.cleaned_data["tag_name"]
+    # Compared here because SQLite only ignores case in ASCII: to it, "Álvaro"
+    # and "álvaro" are two tags.
+    tag = next((t for t in ReviewTag.objects.all() if t.name.casefold() == name.casefold()), None)
+    review.tags.add(tag or ReviewTag.objects.create(name=name))
+    return _tags_response(request, review)
+
+
+@require_POST
+def review_tag_remove(request, pk, tag_pk):
+    review = get_object_or_404(Review, pk=pk)
+    review.tags.remove(tag_pk)
+    return _tags_response(request, review)
 
 
 def _review_card(
@@ -464,6 +520,7 @@ def _review_card(
     return render(request, "reviews/_review_detail.html", {
         "review": review,
         "status_label": status_label,
+        "other_tags": ReviewTag.objects.exclude(reviews=review),
         # Pending ⇒ nothing written yet, draft ⇒ rewrite what's there. Past
         # that the text is a record of what's on Amazon, not a working copy.
         "can_edit": can_edit,

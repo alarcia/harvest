@@ -122,6 +122,7 @@ The hash changes on every deploy, so the bar tells whether a change with no visi
 
 | Version | Date           | Highlights                                                                       |
 | ------- | -------------- | -------------------------------------------------------------------------------- |
+| 2.1     | Jan 2027       | Color-coded review tags, and a filter by one or several                          |
 | 2.0     | Jan 2027       | Public landing page and a read-only demo with sample data                        |
 | 1.12    | Dec 2026       | Reviews follow Vine's rolling 180-day window and its 80% floor                   |
 | 1.11    | Dec 2026       | Clearer missing review confirmation alert; mark a review published from it       |

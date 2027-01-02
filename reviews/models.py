@@ -1,9 +1,9 @@
 from datetime import timedelta
 
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import Q
-from django.db.models.functions import Coalesce, TruncDate
+from django.db.models.functions import Coalesce, Lower, TruncDate
 from django.utils import timezone
 
 from packages.models import Package
@@ -16,6 +16,24 @@ REVIEW_UNPUBLISHED_WARNING_DAYS = 7
 # Amazon Vine's evaluation period since 6 Jan 2027: always the last 180
 # days, reassessed every day, instead of the fixed six-month cycles before.
 VINE_WINDOW_DAYS = 180
+
+# In the order they're handed out, so that the first few are far apart.
+REVIEW_TAG_COLORS = (
+    "#1570EF",
+    "#DC6803",
+    "#039855",
+    "#C11574",
+    "#7A5AF8",
+    "#0E7490",
+    "#D92D20",
+    "#667085",
+)
+
+
+def next_review_tag_color():
+    """The palette's least used color: tags only share one when it runs out."""
+    used = list(ReviewTag.objects.values_list("color", flat=True))
+    return min(REVIEW_TAG_COLORS, key=used.count)
 
 
 def vine_window(until):
@@ -154,6 +172,33 @@ class ReviewQuerySet(models.QuerySet):
         )
 
 
+class ReviewTag(models.Model):
+    name = models.CharField(max_length=40, verbose_name="nombre")
+    color = models.CharField(
+        max_length=7,
+        default=next_review_tag_color,
+        validators=[RegexValidator(
+            r"\A#[0-9A-Fa-f]{6}\Z",
+            "Usa un color hexadecimal, por ejemplo #336699.",
+        )],
+        verbose_name="color",
+    )
+
+    class Meta:
+        ordering = [Lower("name")]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("name"),
+                name="reviews_reviewtag_name_ci_unique",
+            ),
+        ]
+        verbose_name = "etiqueta de reseña"
+        verbose_name_plural = "etiquetas de reseña"
+
+    def __str__(self):
+        return self.name
+
+
 class Review(models.Model):
     """One product review, from pending chore to published text.
 
@@ -192,6 +237,9 @@ class Review(models.Model):
     package = models.OneToOneField(
         "packages.Package", null=True, blank=True, on_delete=models.SET_NULL,
         related_name="review",
+    )
+    tags = models.ManyToManyField(
+        ReviewTag, blank=True, related_name="reviews", verbose_name="etiquetas",
     )
     product_title = models.CharField(max_length=255)
     # The matching key for the REVIEW_PUBLISHED email, which carries no order

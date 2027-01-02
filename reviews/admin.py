@@ -1,6 +1,12 @@
 from django.contrib import admin
 
-from .models import ReferenceReview, Review, VineCycle
+from .models import ReferenceReview, Review, ReviewTag, VineCycle
+
+
+@admin.register(ReviewTag)
+class ReviewTagAdmin(admin.ModelAdmin):
+    list_display = ("name", "color")
+    search_fields = ("name",)
 
 
 @admin.register(VineCycle)

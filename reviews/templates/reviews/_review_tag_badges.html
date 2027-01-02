@@ -1,0 +1,7 @@
+{% comment %}The tags on a list row, which are also what the tag filter reads. There
+even when empty: saving a tag from the card swaps it in place (`oob`).{% endcomment %}
+<span class="rev-row-tags" id="rev-row-tags-{{ r.pk }}"{% if oob %} hx-swap-oob="true"{% endif %}{% if not r.tags.all %} hidden{% endif %}>
+  {% for tag in r.tags.all %}
+    <span class="rev-tag" data-tag="{{ tag.pk }}" style="--tag-color: {{ tag.color }}">{{ tag.name }}</span>
+  {% endfor %}
+</span>

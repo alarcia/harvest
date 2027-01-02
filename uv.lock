@@ -67,7 +67,7 @@ wheels = [
 
 [[package]]
 name = "harvest"
-version = "2.0"
+version = "2.1"
 source = { virtual = "." }
 dependencies = [
     { name = "beautifulsoup4" },

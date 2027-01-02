@@ -1,0 +1,29 @@
+{% comment %}The card's tags. The "+" turns into the text field only when asked to.
+The list's filter travels with each change so it comes back as it was.{% endcomment %}
+<div class="rev-tags" id="rev-tags" hx-target="this" hx-swap="outerHTML"
+     hx-include="#rev-tags [name=csrfmiddlewaretoken], #rev-tag-filter">
+  <b>Etiquetas</b>
+  <div class="rev-tags-list">
+    {% for tag in review.tags.all %}
+      <span class="rev-tag" style="--tag-color: {{ tag.color }}">
+        {{ tag.name }}
+        <button type="button" class="rev-tag-x" hx-post="{% url 'review_tag_remove' review.pk tag.pk %}"
+                aria-label="Quitar etiqueta {{ tag.name }}" title="Quitar etiqueta"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </span>
+    {% endfor %}
+    <button type="button" class="rev-tag-plus" aria-label="Añadir etiqueta" title="Añadir etiqueta"
+            onclick="showTagForm(this.nextElementSibling, true)"{% if tag_error %} hidden{% endif %}><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+    <form class="rev-tag-new" hx-post="{% url 'review_tag_add' review.pk %}"{% if not tag_error %} hidden{% endif %}
+          onfocusout="if (!this.tag_name.value && !this.contains(event.relatedTarget)) showTagForm(this, false)"
+          onkeydown="if (event.key === 'Escape') { event.stopPropagation(); showTagForm(this, false); }">
+      {% csrf_token %}
+      <input type="text" name="tag_name" value="{{ tag_value }}" list="rev-tag-suggestions" maxlength="40"
+             placeholder="Etiqueta" aria-label="Nombre de la etiqueta" autocomplete="off" required{% if tag_error %} autofocus{% endif %}>
+      <datalist id="rev-tag-suggestions">
+        {% for tag in other_tags %}<option value="{{ tag.name }}">{% endfor %}
+      </datalist>
+      <button type="submit">Añadir</button>
+    </form>
+    {% if tag_error %}<p class="rev-tag-error" role="alert">{{ tag_error }}</p>{% endif %}
+  </div>
+</div>

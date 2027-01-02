@@ -1,0 +1,17 @@
+{% comment %}One button whatever the number of tags; the choices open in a native
+popover, which brings its own Escape and click-outside. Filtering happens in
+the browser (`doFilter`), so nothing here makes a request.{% endcomment %}
+<div class="rev-tag-filter" id="rev-tag-filter"{% if oob %} hx-swap-oob="true"{% endif %}{% if not review_tags %} hidden{% endif %}>
+  <button type="button" class="rev-tag-filter-btn" popovertarget="rev-tag-menu" title="Filtrar por etiquetas">
+    <i class="fa-solid fa-tag" aria-hidden="true"></i>
+    <span>Etiquetas</span>
+  </button>
+  <div class="rev-tag-menu" id="rev-tag-menu" popover role="group" aria-label="Filtrar por etiquetas">
+    {% for tag in review_tags %}
+      <label>
+        <input type="checkbox" name="tag" value="{{ tag.pk }}"{% if tag.pk in selected_tag_ids %} checked{% endif %}>
+        <span class="rev-tag" style="--tag-color: {{ tag.color }}">{{ tag.name }}</span>
+      </label>
+    {% endfor %}
+  </div>
+</div>
